@@ -4,7 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from .database import engine, Base
 from .config import settings, create_upload_dirs
-from .api import auth, users, cvs, offers
+from .api.v1.router import api_router
 
 # Create FastAPI app
 app = FastAPI(
@@ -13,13 +13,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Configure CORS
+# Configure CORS - IMPORTANT: Must be added before other middleware
+# More permissive headers list to ensure all requests work
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://localhost:3001"],
+    allow_origins=settings.CORS_ORIGINS,  # Use specific origins to allow credentials
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["*"],  # Allow all methods
+    allow_headers=["*"],  # Allow all headers
+    expose_headers=["*"],
+    max_age=3600,
 )
 
 # Create database tables
@@ -38,11 +41,8 @@ try:
 except Exception as e:
     print(f"Warning: Could not mount static files: {e}")
 
-# Include routers
-app.include_router(auth.router)
-app.include_router(users.router)
-app.include_router(cvs.router)
-app.include_router(offers.router)
+# Include API v1 router
+app.include_router(api_router, prefix="/api/v1")
 
 # Root endpoint
 @app.get("/")
@@ -61,7 +61,29 @@ async def startup_event():
     print("\n" + "="*50)
     print("🚀 SmartHire API Started")
     print("="*50)
-    print(f"📚 Documentation: http://localhost:8080/docs")
-    print(f"🔍 Alternative docs: http://localhost:8080/redoc")
+    print(f"📚 Documentation: http://localhost:8000/docs")
+    print(f"🔍 Alternative docs: http://localhost:8000/redoc")
     print(f"💾 Database: {settings.DATABASE_URL.split('@')[-1] if '@' in settings.DATABASE_URL else 'configured'}")
+    print(f"🌐 CORS Origins: {', '.join(settings.CORS_ORIGINS)}")
     print("="*50 + "\n")
+    
+    # Démarrer le service de scraping en arrière-plan
+    try:
+        from app.services.background_scraper import background_scraper_service
+        background_scraper_service.start()
+        print("✅ Service de scraping en arrière-plan initialisé")
+    except Exception as e:
+        print(f"⚠️ Erreur lors du démarrage du service de scraping: {e}")
+        import traceback
+        traceback.print_exc()
+
+# Shutdown event
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Arrêter le service de scraping à l'arrêt de l'application"""
+    try:
+        from app.services.background_scraper import background_scraper_service
+        background_scraper_service.stop()
+        print("🛑 Service de scraping arrêté")
+    except Exception as e:
+        print(f"⚠️ Erreur lors de l'arrêt du service de scraping: {e}")
