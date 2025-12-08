@@ -37,3 +37,7 @@ class JobSearchParams(BaseModel):
     competences: Optional[List[str]]
 
 
+# Aliases pour compatibilité avec le nom "Offer" utilisé ailleurs
+OfferCreate = JobCreate
+OfferResponse = JobResponse
+OfferSearchParams = JobSearchParams

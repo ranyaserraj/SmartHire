@@ -24,3 +24,8 @@ class ScrapedOffer(Base):
     created_at = Column(DateTime, server_default=func.now())
 
 
+# Alias pour compatibilité
+Offer = ScrapedOffer
+Job = ScrapedOffer  # Alias pour les anciennes références à "Job"
+
+

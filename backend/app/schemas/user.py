@@ -22,6 +22,7 @@ class UserResponse(BaseModel):
     nom: str
     prenom: str
     email: str
+    full_name: Optional[str] = None
     telephone: Optional[str] = None
     photo_profil: Optional[str] = None
     ville_preferee: Optional[str] = None
