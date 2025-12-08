@@ -1,13 +1,37 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-from app.db.session import get_db
+from app.database import get_db
 from app.models.user import User
 from app.models.cv import CV
 from app.models.analysis import Analysis
 from app.core.deps import get_current_user
+from app.schemas.user import UserResponse
 
 router = APIRouter()
+
+@router.get("/me", response_model=UserResponse)
+def get_current_user_info(
+    current_user: User = Depends(get_current_user)
+):
+    """Get current authenticated user information"""
+    user_dict = {
+        "id": current_user.id,
+        "nom": current_user.nom,
+        "prenom": current_user.prenom,
+        "email": current_user.email,
+        "full_name": current_user.full_name,
+        "telephone": current_user.telephone,
+        "photo_profil": current_user.photo_profil,
+        "ville_preferee": current_user.ville_preferee,
+        "salaire_minimum": current_user.salaire_minimum,
+        "type_contrat_prefere": current_user.type_contrat_prefere,
+        "secteur_activite": current_user.secteur_activite,
+        "accepte_teletravail": current_user.accepte_teletravail or False,
+        "created_at": current_user.created_at,
+        "updated_at": current_user.updated_at
+    }
+    return UserResponse(**user_dict)
 
 @router.get("/stats")
 def get_user_stats(

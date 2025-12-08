@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from app.db.session import get_db
+from app.database import get_db
 from app.models.user import User
-from app.schemas.auth import UserCreate, UserLogin, Token, UserResponse
+from app.schemas.auth import UserCreate, UserLogin, Token
+from app.schemas.user import UserResponse
 from app.core.security import verify_password, get_password_hash, create_access_token
 from app.core.deps import get_current_user
 
@@ -20,34 +21,55 @@ def register(user_data: UserCreate, db: Session = Depends(get_db)):
     
     # Créer le nouvel utilisateur
     hashed_password = get_password_hash(user_data.password)
+    
+    # Diviser full_name en nom et prenom
+    name_parts = user_data.full_name.split(' ', 1)
+    prenom = name_parts[0] if len(name_parts) > 0 else ""
+    nom = name_parts[1] if len(name_parts) > 1 else ""
+    
     new_user = User(
         email=user_data.email,
-        hashed_password=hashed_password,
-        full_name=user_data.full_name
+        mot_de_passe=hashed_password,
+        nom=nom,
+        prenom=prenom
     )
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
     
-    return new_user
+    # Construire la réponse avec full_name
+    user_dict = {
+        "id": new_user.id,
+        "nom": new_user.nom,
+        "prenom": new_user.prenom,
+        "email": new_user.email,
+        "full_name": new_user.full_name,
+        "telephone": new_user.telephone,
+        "photo_profil": new_user.photo_profil,
+        "ville_preferee": new_user.ville_preferee,
+        "salaire_minimum": new_user.salaire_minimum,
+        "type_contrat_prefere": new_user.type_contrat_prefere,
+        "secteur_activite": new_user.secteur_activite,
+        "accepte_teletravail": new_user.accepte_teletravail or False,
+        "created_at": new_user.created_at,
+        "updated_at": new_user.updated_at
+    }
+    return UserResponse(**user_dict)
 
 @router.post("/login", response_model=Token)
 def login(user_data: UserLogin, db: Session = Depends(get_db)):
     # Vérifier l'utilisateur
     user = db.query(User).filter(User.email == user_data.email).first()
-    if not user or not verify_password(user_data.password, user.hashed_password):
+    if not user or not verify_password(user_data.password, user.mot_de_passe):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password"
         )
     
-    # Créer le token JWT
-    access_token = create_access_token(data={"sub": str(user.id)})
+    # Créer le token JWT avec l'email (comme attendu par get_current_user)
+    access_token = create_access_token(data={"sub": user.email})
     
     return {"access_token": access_token, "token_type": "bearer"}
 
-@router.get("/me", response_model=UserResponse)
-def get_current_user_info(current_user: User = Depends(get_current_user)):
-    return current_user
 
 

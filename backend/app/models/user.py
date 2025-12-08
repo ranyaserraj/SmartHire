@@ -22,3 +22,8 @@ class User(Base):
     
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    @property
+    def full_name(self) -> str:
+        """Propriété calculée pour combiner prenom et nom"""
+        return f"{self.prenom} {self.nom}".strip()
