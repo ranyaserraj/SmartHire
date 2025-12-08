@@ -1,5 +1,7 @@
 from pydantic_settings import BaseSettings
+from pydantic import ConfigDict
 from pathlib import Path
+from typing import List
 import os
 
 
@@ -12,6 +14,12 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
     
+    # CORS
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://localhost:3001",
+    ]
+    
     # Upload directories
     UPLOAD_DIR: str = "./uploads"
     AVATAR_DIR: str = "./uploads/avatars"
@@ -22,9 +30,11 @@ class Settings(BaseSettings):
     SCRAPING_ENABLED: bool = True
     SCRAPING_MAX_OFFERS: int = 50
     
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
+    model_config = ConfigDict(
+        env_file=".env",
+        case_sensitive=True,
+        extra='ignore'  # Ignorer les champs extras au lieu de les rejeter
+    )
 
 
 settings = Settings()
