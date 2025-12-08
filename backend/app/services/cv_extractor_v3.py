@@ -1,18 +1,24 @@
 """
 Service d'extraction de données de CV - VERSION 3 AVANCÉE
-Dataset multi-domaines avec 2795 compétences
+Dataset: resume_skills_complete_fr.json (2690 compétences) + resume_skills_complete.json (fallback)
+
+Fichiers de données utilisés:
+- resume_skills_complete_fr.json: 2317 technical + 373 soft skills (français) ⭐ PRIORITÉ
+- resume_skills_complete.json: 2795 compétences (anglais) - fallback
+- Source: 9544 CV réels analysés (tous secteurs)
 
 Améliorations V3:
-- Dataset 9544 CV réels (tous secteurs)
+- Dataset multi-domaines entraîné sur 9544 CV réels
 - Tri spatial des blocs (x, y) pour CV en colonnes
-- Fuzzy matching pour détection de sections
+- Fuzzy matching pour détection de sections et compétences
 - Dates avec tous séparateurs (→, –, >, etc.)
 - Regroupement de lignes logiques
-- Split compétences par séparateurs
+- Split compétences par séparateurs (,;•|)
 - Détection intelligente du nom
 - Extraction adresse complète
 - Langues avec niveaux CEFR
-- Soft skills automatiques
+- Double extraction: section + CV complet
+- Filtrage automatique des faux positifs
 """
 import sys
 import io as io_module
@@ -33,6 +39,37 @@ from collections import defaultdict
 import pdfplumber
 from PIL import Image
 import pytesseract
+
+# Configuration Tesseract pour Windows
+# Définir le chemin de Tesseract si il n'est pas dans le PATH
+try:
+    # Essayer d'abord de trouver Tesseract dans les emplacements communs
+    import os
+    possible_paths = [
+        r'C:\Program Files\Tesseract-OCR\tesseract.exe',
+        r'C:\Program Files (x86)\Tesseract-OCR\tesseract.exe',
+        r'C:\Users\{}\AppData\Local\Programs\Tesseract-OCR\tesseract.exe'.format(os.getenv('USERNAME', '')),
+    ]
+    
+    tesseract_found = False
+    for path in possible_paths:
+        if os.path.exists(path):
+            pytesseract.pytesseract.tesseract_cmd = path
+            print(f"✅ Tesseract trouvé: {path}")
+            tesseract_found = True
+            break
+    
+    if not tesseract_found:
+        # Essayer de vérifier si Tesseract est dans le PATH
+        import subprocess
+        try:
+            subprocess.run(['tesseract', '--version'], capture_output=True, check=True)
+            print(f"✅ Tesseract trouvé dans le PATH")
+        except (subprocess.CalledProcessError, FileNotFoundError):
+            print(f"⚠️ Tesseract non trouvé. Définissez manuellement le chemin dans cv_extractor_v3.py")
+            print(f"   pytesseract.pytesseract.tesseract_cmd = r'C:\\chemin\\vers\\tesseract.exe'")
+except Exception as e:
+    print(f"⚠️ Erreur lors de la configuration de Tesseract: {e}")
 
 # Text processing
 from rapidfuzz import fuzz, process
@@ -172,21 +209,87 @@ class CVExtractorV3:
         
         try:
             with pdfplumber.open(file_path) as pdf:
-                for page in pdf.pages:
+                print(f"📄 PDF ouvert: {len(pdf.pages)} page(s)")
+                for page_num, page in enumerate(pdf.pages, 1):
                     # AMÉLIORATION: Tri spatial des blocs
                     page_blocks = self._extract_page_spatial(page)
+                    print(f"   Page {page_num}: {len(page_blocks)} blocs de texte extraits")
                     text_blocks.extend(page_blocks)
         except Exception as e:
             print(f"❌ Erreur extraction PDF: {e}")
+            import traceback
+            traceback.print_exc()
             return self._empty_result()
         
         # Joindre tout le texte
         full_text = '\n'.join(text_blocks)
+        print(f"📊 Texte total extrait: {len(full_text)} caractères, {len(text_blocks)} blocs")
         
-        if not full_text or len(full_text) < 50:
-            return self._empty_result()
+        # Si le texte est vide ou très court, le PDF est probablement scanné (image)
+        if not full_text or len(full_text.strip()) < 50:
+            print(f"⚠️ Texte trop court ou vide: {len(full_text)} caractères")
+            if len(full_text) > 0:
+                print(f"   Aperçu: {repr(full_text[:200])}")
+            print(f"🔄 Tentative d'extraction OCR (PDF scanné)...")
+            
+            # Essayer d'extraire les pages comme images et utiliser OCR
+            try:
+                from pdf2image import convert_from_path
+                print(f"   📦 pdf2image importé avec succès")
+                
+                # Essayer de convertir le PDF en images
+                try:
+                    images = convert_from_path(str(file_path))
+                    print(f"   📄 {len(images)} page(s) convertie(s) en image(s)")
+                except Exception as poppler_error:
+                    print(f"   ⚠️ Erreur lors de la conversion PDF → Image: {poppler_error}")
+                    print(f"   💡 Poppler n'est probablement pas installé")
+                    print(f"   📥 Windows: Téléchargez depuis https://github.com/oschwartz10612/poppler-windows/releases/")
+                    print(f"   📥 Ajoutez le dossier 'bin' au PATH ou installez via conda: conda install -c conda-forge poppler")
+                    raise
+                
+                all_text = []
+                for i, image in enumerate(images, 1):
+                    print(f"   🔍 OCR page {i}...")
+                    try:
+                        page_text = pytesseract.image_to_string(image, lang='fra+eng')
+                        all_text.append(page_text)
+                        print(f"      → {len(page_text)} caractères extraits")
+                    except pytesseract.TesseractNotFoundError:
+                        print(f"      ❌ Tesseract OCR n'est pas installé")
+                        print(f"      📥 Windows: Téléchargez depuis https://github.com/UB-Mannheim/tesseract/wiki")
+                        print(f"      📥 Installez Tesseract et ajoutez-le au PATH")
+                        print(f"      📥 Ou définissez le chemin: pytesseract.pytesseract.tesseract_cmd = r'C:\\Program Files\\Tesseract-OCR\\tesseract.exe'")
+                        all_text.append("")
+                        # Ne pas continuer si Tesseract n'est pas installé
+                        if i == 1:
+                            raise
+                    except Exception as ocr_error:
+                        print(f"      ⚠️ Erreur OCR page {i}: {ocr_error}")
+                        all_text.append("")
+                
+                full_text = '\n'.join(all_text)
+                text_blocks = [line for text in all_text for line in text.split('\n')]
+                
+                if len(full_text.strip()) < 50:
+                    print(f"⚠️ OCR n'a pas réussi à extraire suffisamment de texte")
+                    return self._empty_result()
+                
+                print(f"✅ OCR réussi: {len(full_text)} caractères extraits")
+            except ImportError:
+                print(f"⚠️ pdf2image non installé, impossible d'utiliser OCR")
+                print(f"   Installez avec: pip install pdf2image")
+                return self._empty_result()
+            except Exception as e:
+                print(f"⚠️ Erreur OCR: {e}")
+                import traceback
+                traceback.print_exc()
+                return self._empty_result()
         
-        return self._parse_cv_text(full_text, text_blocks)
+        print(f"✅ Texte suffisant, début du parsing...")
+        result = self._parse_cv_text(full_text, text_blocks)
+        print(f"📋 Résultat du parsing: nom={repr(result.get('nom', ''))}, email={repr(result.get('email', ''))}, telephone={repr(result.get('telephone', ''))}")
+        return result
     
     def _extract_page_spatial(self, page) -> List[str]:
         """
@@ -261,8 +364,8 @@ class CVExtractorV3:
         # AMÉLIORATION: Détection sections avec fuzzy matching
         sections = self._detect_sections_fuzzy(lines)
         
-        # AMÉLIORATION: Extraction avec dataset multi-domaines
-        competences_data = self._extract_skills_esco(
+        # AMÉLIORATION: Extraction avec dataset resume_skills_complete (FR + EN)
+        competences_data = self._extract_skills_from_dataset(
             text, 
             sections.get('competences', [])
         )
@@ -393,6 +496,14 @@ class CVExtractorV3:
         Détection intelligente du nom dans les 20 premières lignes
         Gère: nom en bannière, au milieu, en majuscules, sur 2 lignes
         """
+        # Mots-clés à exclure (titres de sections, etc.)
+        excluded_keywords = {
+            'resume', 'résumé', 'curriculum', 'vitae', 'cv', 'professionnel', 'professional',
+            'profil', 'profile', 'contact', 'coordonnées', 'coordonnees', 'informations',
+            'compétences', 'competences', 'skills', 'expérience', 'experience', 'formation',
+            'education', 'langues', 'languages', 'objectif', 'objectif professionnel'
+        }
+        
         candidates = []
         
         for i, line in enumerate(lines[:20]):
@@ -400,48 +511,69 @@ class CVExtractorV3:
             if not line or len(line) < 3:
                 continue
             
+            line_lower = line.lower()
+            
             # Skip si email, téléphone, URL, adresse
-            if re.search(r'@|\.com|http|www|\d{5,}', line.lower()):
+            if re.search(r'@|\.com|http|www|\d{5,}', line_lower):
                 continue
             
             # Skip si c'est une section
-            if any(keyword in line.lower() for patterns in self.section_patterns.values() for keyword in patterns):
+            if any(keyword in line_lower for patterns in self.section_patterns.values() for keyword in patterns):
+                continue
+            
+            # Skip si contient des mots-clés exclus
+            if any(keyword in line_lower for keyword in excluded_keywords):
+                continue
+            
+            # Skip si trop long (probablement une phrase, pas un nom)
+            if len(line) > 50:
                 continue
             
             # Calculer un score
             score = 0
             words = line.split()
             
-            # Critère 1: Majuscules (nom souvent en caps)
+            # Critère 1: Majuscules (nom souvent en caps) - mais pénaliser si trop long
             if line.isupper():
-                score += 4
+                if len(words) <= 4:  # Un nom ne devrait pas avoir plus de 4 mots
+                    score += 4
+                else:
+                    score -= 2  # Pénaliser les lignes trop longues en majuscules
             elif line.istitle():
                 score += 3
             
-            # Critère 2: 2-4 mots (prénom + nom)
+            # Critère 2: 2-4 mots (prénom + nom) - OPTIMAL
             if 2 <= len(words) <= 4:
-                score += 3
+                score += 5  # Augmenter le poids pour 2-4 mots
             elif len(words) == 1:
                 score += 1
+            else:
+                score -= 2  # Pénaliser si plus de 4 mots
             
             # Critère 3: Que des lettres (pas de chiffres)
             if all(re.match(r'^[A-ZÀ-ÿa-z\'-]+$', word) for word in words):
                 score += 3
+            else:
+                score -= 5  # Forte pénalité si contient des chiffres ou caractères spéciaux
             
             # Critère 4: Position (plus haut = plus probable)
             position_bonus = (20 - i) / 4
             score += position_bonus
             
-            # Critère 5: Longueur raisonnable
-            if 5 <= len(line) <= 50:
+            # Critère 5: Longueur raisonnable (5-40 caractères pour un nom)
+            if 5 <= len(line) <= 40:
                 score += 2
+            elif len(line) > 40:
+                score -= 3  # Pénaliser les lignes trop longues
             
             candidates.append((line, score))
         
-        # Retourner le meilleur candidat
+        # Retourner le meilleur candidat (seulement si score > 0)
         if candidates:
             candidates.sort(key=lambda x: x[1], reverse=True)
-            return candidates[0][0]
+            best_candidate = candidates[0]
+            if best_candidate[1] > 0:  # Seulement si score positif
+                return best_candidate[0]
         
         return ""
     
@@ -488,33 +620,169 @@ class CVExtractorV3:
         return ""
     
     # ========================================================================
-    # AMÉLIORATION: Extraction skills avec ESCO
+    # AMÉLIORATION: Extraction skills avec resume_skills_complete (FR + EN)
     # ========================================================================
     
-    def _extract_skills_esco(self, text: str, section_lines: List[str]) -> Dict[str, List[str]]:
+    def _extract_skills_from_dataset(self, text: str, section_lines: List[str]) -> Dict[str, List[str]]:
         """
-        Extraction de compétences avec ESCO (13 000+ skills)
+        Extraction de compétences avec le dataset multi-domaines (2690+ compétences)
+        
+        Dataset utilisé:
+        - resume_skills_complete_fr.json: 2317 technical + 373 soft skills (français) ⭐ PRIORITÉ
+        - resume_skills_complete.json: 2795 compétences (anglais) - fallback
+        
+        Source: 9544 CV réels analysés (tous secteurs)
+        
+        Stratégie d'extraction:
+        1. Analyse prioritaire de la section "Compétences"
+        2. Scan du CV complet pour compétences supplémentaires
+        3. Fuzzy matching pour variations et typos
+        4. Filtrage des stopwords et faux positifs
         """
-        # Texte de la section compétences
-        section_text = ' '.join(section_lines)
+        # NOUVELLE APPROCHE: Extraire les mots du CV et comparer avec le dataset
+        # 1. Extraire tous les mots/termes du CV
+        section_text = ' '.join(section_lines) if section_lines else ""
+        all_cv_terms = set()
         
-        # AMÉLIORATION: Split par séparateurs
-        skills_text = self._split_by_separators(section_text)
+        # Extraire les termes de la section compétences (split par séparateurs)
+        section_items = self._split_by_separators(section_text)
+        for item in section_items:
+            item = item.strip()
+            if len(item) > 2:  # Ignorer les termes trop courts
+                all_cv_terms.add(item.lower())
         
-        # Rechercher avec ESCO
-        found_skills = self.esco.search_skills(section_text + ' ' + text, threshold=85)
+        # Extraire les termes du reste du CV (limiter aux premières lignes)
+        lines = text.split('\n')
+        main_text = '\n'.join(lines[:100])
+        main_items = self._split_by_separators(main_text)
+        for item in main_items:
+            item = item.strip()
+            if len(item) > 2:
+                all_cv_terms.add(item.lower())
         
-        # Filtrer les mots exclus
-        found_skills['technical'] = [
-            s for s in found_skills['technical'] 
-            if s.lower() not in self.excluded_words
+        # Créer un texte de référence pour la recherche
+        text_lower = (section_text + ' ' + main_text).lower()
+        
+        # 2. Comparer avec les compétences du dataset
+        found_technical = set()
+        found_soft = set()
+        
+        # Obtenir toutes les compétences du dataset (en minuscules pour comparaison)
+        all_technical_skills_lower = {s.lower(): s for s in self.skills_loader.technical_skills}
+        all_soft_skills_lower = {s.lower(): s for s in self.skills_loader.soft_skills}
+        
+        # 2a. Comparer les termes extraits du CV avec les compétences du dataset
+        for cv_term in all_cv_terms:
+            # Vérifier les compétences techniques (recherche exacte)
+            if cv_term in all_technical_skills_lower:
+                found_technical.add(all_technical_skills_lower[cv_term])
+            
+            # Vérifier les soft skills (recherche exacte)
+            if cv_term in all_soft_skills_lower:
+                found_soft.add(all_soft_skills_lower[cv_term])
+        
+        # 2b. Vérifier DIRECTEMENT dans le texte toutes les compétences du dataset
+        # (pour ne pas manquer les compétences qui n'ont pas été extraites par split_by_separators)
+        for skill in self.skills_loader.technical_skills:
+            if skill not in found_technical:
+                skill_lower = skill.lower()
+                # Recherche exacte avec word boundary
+                if re.search(r'\b' + re.escape(skill_lower) + r'\b', text_lower):
+                    found_technical.add(skill)
+        
+        for skill in self.skills_loader.soft_skills:
+            if skill not in found_soft:
+                skill_lower = skill.lower()
+                # Recherche exacte avec word boundary
+                if re.search(r'\b' + re.escape(skill_lower) + r'\b', text_lower):
+                    found_soft.add(skill)
+        
+        # 3. Vérifier aussi les compétences composées (2+ mots) qui n'ont pas été trouvées
+        
+        for skill in self.skills_loader.technical_skills:
+            if ' ' in skill.lower() and skill not in found_technical:
+                skill_lower = skill.lower()
+                # Vérifier que la compétence complète est présente
+                if re.search(r'\b' + re.escape(skill_lower) + r'\b', text_lower):
+                    found_technical.add(skill)
+                else:
+                    # Vérifier que tous les mots sont présents et proches
+                    skill_words = skill_lower.split()
+                    if len(skill_words) >= 2:
+                        all_words_found = all(
+                            re.search(r'\b' + re.escape(word) + r'\b', text_lower)
+                            for word in skill_words
+                        )
+                        if all_words_found:
+                            positions = []
+                            for word in skill_words:
+                                matches = list(re.finditer(r'\b' + re.escape(word) + r'\b', text_lower))
+                                if matches:
+                                    positions.extend([m.start() for m in matches])
+                            
+                            if positions:
+                                positions.sort()
+                                max_distance = max(positions) - min(positions)
+                                if max_distance <= 30:
+                                    found_technical.add(skill)
+        
+        for skill in self.skills_loader.soft_skills:
+            if ' ' in skill.lower() and skill not in found_soft:
+                skill_lower = skill.lower()
+                if re.search(r'\b' + re.escape(skill_lower) + r'\b', text_lower):
+                    found_soft.add(skill)
+                else:
+                    skill_words = skill_lower.split()
+                    if len(skill_words) >= 2:
+                        all_words_found = all(
+                            re.search(r'\b' + re.escape(word) + r'\b', text_lower)
+                            for word in skill_words
+                        )
+                        if all_words_found:
+                            positions = []
+                            for word in skill_words:
+                                matches = list(re.finditer(r'\b' + re.escape(word) + r'\b', text_lower))
+                                if matches:
+                                    positions.extend([m.start() for m in matches])
+                            
+                            if positions:
+                                positions.sort()
+                                max_distance = max(positions) - min(positions)
+                                if max_distance <= 30:
+                                    found_soft.add(skill)
+        
+        # 4. Filtrer les mots exclus et les faux positifs
+        verified_technical = [
+            s for s in found_technical
+            if s.lower() not in self.excluded_words 
+            and len(s) > 2
+            and len(s) < 50
         ]
-        found_skills['soft'] = [
-            s for s in found_skills['soft'] 
-            if s.lower() not in self.excluded_words
+        verified_soft = [
+            s for s in found_soft
+            if s.lower() not in self.excluded_words 
+            and len(s) > 2
+            and len(s) < 50
         ]
         
-        return found_skills
+        # 5. Filtrer les compétences qui sont des mots trop communs
+        common_words = {'avec', 'sans', 'pour', 'dans', 'sur', 'sous', 'par', 'de', 'du', 'des', 'le', 'la', 'les', 'un', 'une', 'et', 'ou', 'est', 'sont', 'a', 'an', 'the', 'is', 'are', 'was', 'were'}
+        verified_technical = [
+            s for s in verified_technical
+            if s.lower() not in common_words
+            and not all(word.lower() in common_words for word in s.split())
+        ]
+        verified_soft = [
+            s for s in verified_soft
+            if s.lower() not in common_words
+            and not all(word.lower() in common_words for word in s.split())
+        ]
+        
+        # 6. Trier par ordre alphabétique
+        return {
+            'technical': sorted(verified_technical),
+            'soft': sorted(verified_soft)
+        }
     
     def _split_by_separators(self, text: str) -> List[str]:
         """
