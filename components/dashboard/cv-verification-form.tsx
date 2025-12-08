@@ -45,6 +45,18 @@ export default function CVVerificationForm({
   const [newCompetence, setNewCompetence] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
+  // Mettre à jour le formulaire quand extractedData change
+  useEffect(() => {
+    console.log("🔄 Mise à jour du formulaire avec extractedData:", extractedData)
+    setFormData({
+      nom_complet: extractedData.nom_complet || "",
+      email: extractedData.email || "",
+      telephone: extractedData.telephone || "",
+      ville: extractedData.ville || "",
+      competences: Array.isArray(extractedData.competences) ? extractedData.competences : [],
+    })
+  }, [extractedData])
+
   const handleAddCompetence = () => {
     if (newCompetence.trim() && !formData.competences.includes(newCompetence.trim())) {
       setFormData((prev) => ({

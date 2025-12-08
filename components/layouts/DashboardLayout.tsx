@@ -83,7 +83,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     // Si c'est une URL complète, la retourner telle quelle
     if (user.photo_profil.startsWith("http")) return user.photo_profil
     // Sinon, construire l'URL vers le backend
-    return `http://localhost:8080${user.photo_profil}`
+    return `http://localhost:8000${user.photo_profil}`
   }
 
   return (

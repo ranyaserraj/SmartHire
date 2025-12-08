@@ -65,7 +65,7 @@ function ProfilPage() {
     if (photoPreview) return photoPreview
     if (!user?.photo_profil) return undefined
     if (user.photo_profil.startsWith("http")) return user.photo_profil
-    return `http://localhost:8080${user.photo_profil}`
+    return `http://localhost:8000${user.photo_profil}`
   }
 
   const handleChange = (field: string, value: any) => {
@@ -81,7 +81,7 @@ function ProfilPage() {
         return
       }
 
-      const response = await fetch("http://localhost:8080/api/users/profile", {
+      const response = await fetch("http://localhost:8000/api/v1/users/profile", {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -108,7 +108,7 @@ function ProfilPage() {
       toast.success("Profil mis à jour avec succès !")
       
       // Recharger les données utilisateur depuis l'API
-      const meResponse = await fetch("http://localhost:8080/api/auth/me", {
+      const meResponse = await fetch("http://localhost:8000/api/v1/users/me", {
         headers: {
           "Authorization": `Bearer ${token}`,
         },
@@ -171,7 +171,7 @@ function ProfilPage() {
       const formData = new FormData()
       formData.append("file", photoFile)
 
-      const response = await fetch("http://localhost:8080/api/users/photo", {
+      const response = await fetch("http://localhost:8000/api/v1/users/photo", {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${token}`,
@@ -190,7 +190,7 @@ function ProfilPage() {
       setPhotoFile(null)
       
       // Recharger les données utilisateur pour avoir la nouvelle photo
-      const meResponse = await fetch("http://localhost:8080/api/auth/me", {
+      const meResponse = await fetch("http://localhost:8000/api/v1/users/me", {
         headers: {
           "Authorization": `Bearer ${token}`,
         },

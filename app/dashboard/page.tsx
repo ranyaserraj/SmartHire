@@ -25,28 +25,41 @@ export default function DashboardPage() {
     setIsUploading(true)
 
     try {
+      const token = localStorage.getItem("token")
+      if (!token) {
+        toast.error("❌ Vous devez être connecté pour uploader un CV")
+        setUploadedCV(null)
+        setIsUploading(false)
+        return
+      }
+
       const formData = new FormData()
       formData.append("file", file)
 
-      const response = await fetch("http://localhost:8080/api/cvs/upload", {
+      const response = await fetch("http://localhost:8000/api/v1/cvs/upload", {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          Authorization: `Bearer ${token}`,
         },
         body: formData,
       })
 
       if (!response.ok) {
-        throw new Error("Erreur lors de l'upload du CV")
+        const errorData = await response.json().catch(() => ({ detail: "Erreur inconnue" }))
+        console.error("Upload error:", response.status, errorData)
+        throw new Error(errorData.detail || `Erreur ${response.status}: ${response.statusText}`)
       }
 
       const data = await response.json()
+      console.log("📥 Données reçues du backend:", data)
+      console.log("📋 Extracted data:", data.extracted_data)
       setCvData(data)
       setShowVerificationForm(true)
       toast.success("✅ CV uploadé avec succès! Veuillez vérifier les informations.")
     } catch (error) {
       console.error("Error uploading CV:", error)
-      toast.error("❌ Erreur lors de l'upload du CV")
+      const errorMessage = error instanceof Error ? error.message : "Erreur lors de l'upload du CV"
+      toast.error(`❌ ${errorMessage}`)
       setUploadedCV(null)
     } finally {
       setIsUploading(false)
@@ -55,7 +68,7 @@ export default function DashboardPage() {
 
   const handleVerificationSubmit = async (verifiedData: any) => {
     try {
-      const response = await fetch(`http://localhost:8080/api/cvs/${cvData.id}/update-data`, {
+      const response = await fetch(`http://localhost:8000/api/v1/cvs/${cvData.id}/update-data`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",

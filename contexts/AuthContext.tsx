@@ -8,8 +8,9 @@ const USE_MOCK_AUTH = false  // Utiliser le vrai backend FastAPI
 interface User {
   id: number
   email: string
-  nom: string
-  prenom: string
+  full_name: string
+  nom?: string
+  prenom?: string
   telephone?: string
   ville_preferee?: string
   photo_profil?: string
@@ -61,16 +62,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const fetchUser = async (token: string) => {
     try {
-      const response = await fetch("http://localhost:8080/api/auth/me", {
+      const response = await fetch("http://localhost:8000/api/v1/users/me", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       })
+      
+      if (!response.ok) {
+        if (response.status === 401) {
+          // Token invalide ou expiré
+          localStorage.removeItem("token")
+          setUser(null)
+          setLoading(false)
+          return
+        }
+        throw new Error(`HTTP ${response.status}`)
+      }
+      
       const userData = await response.json()
       setUser(userData)
     } catch (error) {
-      console.error(error)
+      console.error("Error fetching user:", error)
       localStorage.removeItem("token")
+      setUser(null)
     }
     setLoading(false)
   }
@@ -96,12 +110,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } else {
       // Mode API réel
-      const response = await fetch("http://localhost:8080/api/auth/login", {
+      const response = await fetch("http://localhost:8000/api/v1/auth/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email, mot_de_passe: password }),
+        body: JSON.stringify({ email, password }),
       })
 
       if (!response.ok) {
@@ -160,18 +174,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("mockUser", JSON.stringify(userData))
     } else {
       // Mode API réel - Appeler le backend FastAPI
-      const response = await fetch("http://localhost:8080/api/auth/register", {
+      const response = await fetch("http://localhost:8000/api/v1/auth/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
           email,
-          mot_de_passe: password,
-          nom,
-          prenom,
-          telephone: telephone || null,
-          ville_preferee: ville_preferee || null,
+          password,
+          full_name: `${prenom} ${nom}`,
         }),
       })
 
@@ -191,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const formData = new FormData()
             formData.append("file", photo)
 
-            await fetch("http://localhost:8080/api/users/photo", {
+            await fetch("http://localhost:8000/api/v1/users/photo", {
               method: "POST",
               headers: {
                 Authorization: `Bearer ${token}`,
