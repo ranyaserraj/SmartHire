@@ -40,8 +40,10 @@ export const API_ENDPOINTS = {
   
   // Jobs
   JOBS: {
+    BASE: `${API_URL}/jobs`,
     LIST: `${API_URL}/jobs`,
     SEARCH: `${API_URL}/jobs/search`,
+    RECOMMENDED: `${API_URL}/jobs/recommended`,
     GET: (id: number) => `${API_URL}/jobs/${id}`,
   },
   
@@ -50,6 +52,21 @@ export const API_ENDPOINTS = {
     LIST: `${API_URL}/alerts`,
     CREATE: `${API_URL}/alerts`,
     DELETE: (id: number) => `${API_URL}/alerts/${id}`,
+  },
+  
+  // Interview Prep
+  INTERVIEW_PREP: {
+    GENERATE: `${API_URL}/interview-prep/generate`,
+  },
+  
+  // Interview Simulation
+  INTERVIEW_SIMULATION: {
+    START: `${API_URL}/interview-simulation/start`,
+    TRANSCRIBE: `${API_URL}/interview-simulation/transcribe`,
+    SUBMIT_ANSWER: `${API_URL}/interview-simulation/submit-answer`,
+    EVALUATE: (sessionId: string) => `${API_URL}/interview-simulation/evaluate/${sessionId}`,
+    STATUS: (sessionId: string) => `${API_URL}/interview-simulation/session/${sessionId}/status`,
+    HEALTH: `${API_URL}/interview-simulation/health`,
   },
 }
 

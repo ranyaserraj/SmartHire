@@ -1,0 +1,32 @@
+# Configuration de la base de données
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/smarthire
+
+# JWT Configuration
+SECRET_KEY=your-secret-key-change-in-production
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+
+# Redis (optionnel)
+REDIS_URL=redis://localhost:6379
+
+# CORS Origins
+CORS_ORIGINS=http://localhost:3000,http://localhost:3001
+
+# OpenAI API Key (REQUIS pour Whisper - Simulation d'entretien)
+# Obtenir une clé sur: https://platform.openai.com/api-keys
+OPENAI_API_KEY=sk-your-openai-api-key-here
+
+# Configuration du scraping
+SCRAPING_MAX_OFFERS=100
+SCRAPING_DELAY=2.0
+SCRAPING_TIMEOUT=30
+SCRAPING_RETRY_ATTEMPTS=3
+
+# Scraping automatique en arrière-plan
+AUTO_SCRAPING_ENABLED=true
+SCRAPING_INTERVAL_HOURS=6
+
+# Configuration Ollama (Local AI)
+OLLAMA_HOST=http://localhost:11434
+LOCAL_AI_MODEL=llama3.2:3b
+

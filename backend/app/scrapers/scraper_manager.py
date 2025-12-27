@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from .indeed_scraper import IndeedScraper
 from .rekrute_scraper import RekruteScraper
 from .emploi_ma_scraper import EmploiMaScraper
+from .mjob_scraper import MJobScraper
 from .base_scraper import BaseScraper
 
 
@@ -17,6 +18,7 @@ class ScraperManager:
             "indeed": IndeedScraper(),
             "rekrute": RekruteScraper(),
             "emploi_ma": EmploiMaScraper(),
+            "m-job": MJobScraper(),
         }
     
     def get_scraper(self, source: str) -> Optional[BaseScraper]:
@@ -76,6 +78,10 @@ class ScraperManager:
                 print(f"   📋 Scraping Indeed avec query='{query}', location='{location}'...")
                 sys.stdout.flush()
                 offers = scraper.scrape(query=query, location=location, max_offers=max_offers)
+            elif source == "m-job":
+                print(f"   📋 Scraping m-job avec location='{location}'...")
+                sys.stdout.flush()
+                offers = scraper.scrape(location=location, max_offers=max_offers)
             else:
                 print(f"   📋 Scraping {source}...")
                 sys.stdout.flush()

@@ -31,6 +31,7 @@ requests==2.31.0
 fake-useragent==1.4.0
 selenium==4.15.2  # Pour sites avec JavaScript et protection anti-bot
 webdriver-manager==4.0.1  # Gestion automatique des drivers
+httpx==0.27.0  # Client HTTP async pour Ollama
 
 # Translation
 deep-translator==1.11.4

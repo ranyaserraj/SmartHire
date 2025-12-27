@@ -1,39 +1,117 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { DashboardLayout } from "@/components/layouts/DashboardLayout"
 import { ProtectedRoute } from "@/components/ProtectedRoute"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { FileText, Upload, Trash2, Eye } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { FileText, Upload, Trash2, Eye, MessageSquare, Loader2 } from "lucide-react"
 import { toast } from "sonner"
+import { API_ENDPOINTS } from "@/lib/config"
+
+interface CV {
+  id: number
+  nom_fichier: string
+  date_upload: string
+  competences_extraites: string[] | null
+  created_at: string
+}
 
 function CVsPage() {
-  const [cvs, setCvs] = useState([
-    {
-      id: 1,
-      filename: "CV_Ranya_SERRAJ.pdf",
-      uploadDate: "15 Nov 2024",
-      size: "245 KB",
-      structureScore: 85,
-      atsScore: 78,
-      completenessScore: 90,
-    },
-  ])
+  const router = useRouter()
+  const [cvs, setCvs] = useState<CV[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    fetchCVs()
+  }, [])
+
+  const fetchCVs = async () => {
+    setLoading(true)
+    try {
+      const token = localStorage.getItem("token")
+      if (!token) {
+        toast.error("❌ Vous devez être connecté")
+        router.push("/auth")
+        return
+      }
+
+      const response = await fetch(API_ENDPOINTS.CVS.LIST, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      if (!response.ok) {
+        throw new Error("Erreur lors de la récupération des CVs")
+      }
+
+      const data = await response.json()
+      setCvs(data || [])
+    } catch (error) {
+      console.error("Error fetching CVs:", error)
+      toast.error("❌ Erreur lors du chargement des CVs")
+    } finally {
+      setLoading(false)
+    }
+  }
 
   const handleUpload = () => {
-    toast.info("Upload de CV", {
-      description: "Fonctionnalité d'upload en développement",
-    })
+    router.push("/dashboard")
   }
 
   const handleAnalyze = (id: number) => {
     toast.success("Analyse démarrée pour le CV #" + id)
   }
 
-  const handleDelete = (id: number) => {
-    setCvs(cvs.filter((cv) => cv.id !== id))
-    toast.success("CV supprimé avec succès")
+  const handleDelete = async (id: number) => {
+    try {
+      const token = localStorage.getItem("token")
+      if (!token) {
+        toast.error("❌ Vous devez être connecté")
+        return
+      }
+
+      const response = await fetch(API_ENDPOINTS.CVS.DELETE(id), {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      })
+
+      if (!response.ok) {
+        throw new Error("Erreur lors de la suppression")
+      }
+
+      setCvs(cvs.filter((cv) => cv.id !== id))
+      toast.success("✅ CV supprimé avec succès")
+    } catch (error) {
+      console.error("Error deleting CV:", error)
+      toast.error("❌ Erreur lors de la suppression du CV")
+    }
+  }
+
+  const handleInterviewPrep = (cvId: number, hasSkills: boolean) => {
+    if (!hasSkills) {
+      toast.error("❌ Ce CV n'a pas de compétences extraites. Veuillez d'abord extraire les compétences.")
+      return
+    }
+    router.push(`/dashboard/interview-prep?cv_id=${cvId}`)
+  }
+
+  const formatDate = (dateString: string) => {
+    try {
+      const date = new Date(dateString)
+      return date.toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    } catch {
+      return dateString
+    }
   }
 
   return (
@@ -51,7 +129,14 @@ function CVsPage() {
             </Button>
           </div>
 
-          {cvs.length === 0 ? (
+          {loading ? (
+            <Card className="p-12">
+              <div className="flex flex-col items-center justify-center">
+                <Loader2 className="h-12 w-12 text-blue-600 animate-spin mb-4" />
+                <p className="text-gray-600">Chargement de vos CVs...</p>
+              </div>
+            </Card>
+          ) : cvs.length === 0 ? (
             <Card className="p-12">
               <div className="flex flex-col items-center justify-center text-center">
                 <FileText className="h-16 w-16 text-gray-400 mb-4" />
@@ -67,49 +152,80 @@ function CVsPage() {
             </Card>
           ) : (
             <div className="grid grid-cols-1 gap-6">
-              {cvs.map((cv) => (
-                <Card key={cv.id}>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="p-3 bg-blue-100 rounded-lg">
-                          <FileText className="h-6 w-6 text-blue-600" />
-                        </div>
-                        <div>
-                          <h3 className="font-semibold text-gray-900">{cv.filename}</h3>
-                          <p className="text-sm text-gray-500">
-                            Uploadé le {cv.uploadDate} • {cv.size}
-                          </p>
-                          <div className="flex gap-4 mt-2">
-                            <span className="text-xs text-gray-600">
-                              Structure: <span className="font-semibold text-blue-600">{cv.structureScore}/100</span>
-                            </span>
-                            <span className="text-xs text-gray-600">
-                              ATS: <span className="font-semibold text-green-600">{cv.atsScore}/100</span>
-                            </span>
-                            <span className="text-xs text-gray-600">
-                              Complétude: <span className="font-semibold text-purple-600">{cv.completenessScore}/100</span>
-                            </span>
+              {cvs.map((cv) => {
+                const hasSkills = cv.competences_extraites && cv.competences_extraites.length > 0
+                const skills = cv.competences_extraites || []
+                
+                return (
+                  <Card key={cv.id}>
+                    <CardContent className="p-6">
+                      <div className="flex flex-col gap-4">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <div className="p-3 bg-blue-100 rounded-lg">
+                              <FileText className="h-6 w-6 text-blue-600" />
+                            </div>
+                            <div>
+                              <h3 className="font-semibold text-gray-900">{cv.nom_fichier}</h3>
+                              <p className="text-sm text-gray-500">
+                                Uploadé le {formatDate(cv.date_upload || cv.created_at)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex gap-2">
+                            {hasSkills && (
+                              <Button
+                                variant="default"
+                                size="sm"
+                                onClick={() => handleInterviewPrep(cv.id, hasSkills)}
+                                className="bg-purple-600 hover:bg-purple-700"
+                              >
+                                <MessageSquare className="mr-2 h-4 w-4" />
+                                Préparer l'entretien
+                              </Button>
+                            )}
+                            <Button variant="outline" size="sm" onClick={() => handleAnalyze(cv.id)}>
+                              <Eye className="mr-2 h-4 w-4" />
+                              Analyser
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => handleDelete(cv.id)}>
+                              <Trash2 className="h-4 w-4 text-red-500" />
+                            </Button>
                           </div>
                         </div>
-                      </div>
 
-                      <div className="flex gap-2">
-                        <Button variant="outline" size="sm" onClick={() => handleAnalyze(cv.id)}>
-                          <Eye className="mr-2 h-4 w-4" />
-                          Analyser
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => toast.info("Téléchargement...")}>
-                          Télécharger
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleDelete(cv.id)}>
-                          <Trash2 className="h-4 w-4 text-red-500" />
-                        </Button>
+                        {/* Compétences extraites */}
+                        {hasSkills ? (
+                          <div className="mt-2 pt-4 border-t border-gray-200">
+                            <p className="text-sm font-medium text-gray-700 mb-2">
+                              Compétences extraites ({skills.length})
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {skills.slice(0, 10).map((skill, index) => (
+                                <Badge key={index} variant="outline" className="text-xs">
+                                  {skill}
+                                </Badge>
+                              ))}
+                              {skills.length > 10 && (
+                                <Badge variant="outline" className="text-xs">
+                                  +{skills.length - 10} autres
+                                </Badge>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="mt-2 pt-4 border-t border-gray-200">
+                            <p className="text-sm text-gray-500 italic">
+                              ⚠️ Aucune compétence extraite. Les compétences seront extraites automatiquement après l'upload.
+                            </p>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                )
+              })}
             </div>
           )}
         </div>

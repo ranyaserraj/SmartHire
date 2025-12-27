@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Button } from "@/components/ui/button"
@@ -10,53 +10,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { Search, Building2, MapPin, TrendingUp, Clock, Briefcase } from "lucide-react"
+import { Search, Building2, MapPin, TrendingUp, Clock, Briefcase, Loader2, ExternalLink, Target } from "lucide-react"
 import { toast } from "sonner"
-
-const recommendedOffers = [
-  {
-    id: 1,
-    titre: "Développeur Full Stack Senior",
-    entreprise: "TechVision Solutions",
-    ville: "Casablanca",
-    scoreML: 95,
-    probabilite: 82,
-    competences: ["React", "Node.js", "PostgreSQL", "Docker"],
-    salaire: "15000-20000 MAD",
-    type: "CDI",
-    datePublication: "Il y a 2 jours",
-  },
-  {
-    id: 2,
-    titre: "Ingénieur DevOps",
-    entreprise: "CloudTech Morocco",
-    ville: "Rabat",
-    scoreML: 88,
-    probabilite: 75,
-    competences: ["AWS", "Kubernetes", "Docker", "CI/CD"],
-    salaire: "18000-25000 MAD",
-    type: "CDI",
-    datePublication: "Il y a 1 jour",
-  },
-  {
-    id: 3,
-    titre: "Tech Lead React",
-    entreprise: "Digital Innovations",
-    ville: "Casablanca",
-    scoreML: 92,
-    probabilite: 80,
-    competences: ["React", "TypeScript", "Leadership", "Agile"],
-    salaire: "20000-28000 MAD",
-    type: "CDI",
-    datePublication: "Il y a 3 jours",
-  },
-]
+import { API_ENDPOINTS } from "@/lib/config"
 
 interface JobSearchTabsProps {
   onJobSelect: (jobText: string) => void
 }
 
 export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
+  const [recommendedOffers, setRecommendedOffers] = useState<any[]>([])
+  const [searchResults, setSearchResults] = useState<any[]>([])
+  const [isLoading, setIsLoading] = useState(false)
   const [manualInput, setManualInput] = useState("")
   const [searchFilters, setSearchFilters] = useState({
     poste: "",
@@ -65,6 +30,38 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
     salaireMin: 0,
     remote: false,
   })
+  
+  // Charger les offres recommandées au montage du composant
+  useEffect(() => {
+    loadRecommendedOffers()
+  }, [])
+  
+  const loadRecommendedOffers = async () => {
+    setIsLoading(true)
+    try {
+      const response = await fetch(`${API_ENDPOINTS.JOBS.BASE}/recommended?limit=10`)
+      
+      if (!response.ok) {
+        throw new Error("Erreur lors du chargement des offres")
+      }
+      
+      const data = await response.json()
+      setRecommendedOffers(data)
+      
+      if (data.length === 0) {
+        toast.info("Aucune offre disponible", {
+          description: "Le scraping va collecter de nouvelles offres automatiquement"
+        })
+      }
+    } catch (error) {
+      console.error("Erreur:", error)
+      toast.error("Impossible de charger les offres", {
+        description: "Vérifiez que le backend est démarré"
+      })
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   const handleAnalyzeOffer = (offer: any) => {
     const offerText = `${offer.titre}\n${offer.entreprise}\n${offer.ville}\n${offer.type}\n${offer.salaire}\nCompétences requises: ${offer.competences.join(", ")}`
@@ -72,10 +69,51 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
     toast.success("Offre sélectionnée pour analyse")
   }
 
-  const handleSearch = () => {
-    toast.info("Recherche en cours...", {
-      description: "Fonctionnalité en développement",
-    })
+  const handleSearch = async () => {
+    setIsLoading(true)
+    try {
+      const params = new URLSearchParams()
+      
+      // Ajouter les filtres seulement s'ils sont définis
+      if (searchFilters.poste && searchFilters.poste.trim()) {
+        params.append("poste", searchFilters.poste)
+      }
+      if (searchFilters.ville && searchFilters.ville.trim() && searchFilters.ville !== "all") {
+        params.append("ville", searchFilters.ville)
+      }
+      if (searchFilters.typeContrat && searchFilters.typeContrat !== "all" && searchFilters.typeContrat !== "") {
+        params.append("type_contrat", searchFilters.typeContrat.toUpperCase())
+      }
+      if (searchFilters.salaireMin && searchFilters.salaireMin > 0) {
+        params.append("salaire_min", searchFilters.salaireMin.toString())
+      }
+      
+      params.append("limit", "30")
+      
+      const response = await fetch(`${API_ENDPOINTS.JOBS.BASE}/search?${params.toString()}`)
+      
+      if (!response.ok) {
+        throw new Error("Erreur lors de la recherche")
+      }
+      
+      const data = await response.json()
+      setSearchResults(data)
+      
+      if (data.length === 0) {
+        toast.info("Aucune offre trouvée", {
+          description: "Essayez de modifier vos critères de recherche"
+        })
+      } else {
+        toast.success(`${data.length} offre${data.length > 1 ? 's' : ''} trouvée${data.length > 1 ? 's' : ''}`)
+      }
+    } catch (error) {
+      console.error("Erreur:", error)
+      toast.error("Erreur lors de la recherche", {
+        description: "Vérifiez que le backend est démarré"
+      })
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const getScoreBadgeColor = (score: number) => {
@@ -147,7 +185,19 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
 
             {/* Liste des offres */}
             <div className="space-y-4">
-              {recommendedOffers.map((offer) => (
+              {isLoading ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                  <span className="ml-2 text-muted-foreground">Chargement des offres...</span>
+                </div>
+              ) : recommendedOffers.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground">
+                  <Briefcase className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                  <p>Aucune offre disponible pour le moment</p>
+                  <p className="text-sm mt-2">Le système collecte automatiquement de nouvelles offres</p>
+                </div>
+              ) : (
+                recommendedOffers.map((offer) => (
                 <Card key={offer.id} className="hover:shadow-md transition-shadow">
                   <CardContent className="p-6">
                     <div className="flex gap-4">
@@ -204,12 +254,22 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
                             <span className="text-gray-500"> • {offer.type}</span>
                           </div>
                           <div className="flex gap-2">
-                            <Button onClick={() => handleAnalyzeOffer(offer)}>
+                            <Button 
+                              onClick={() => window.location.href = `/dashboard/interview-simulation?job_offer_id=${offer.id}`}
+                              className="bg-purple-600 hover:bg-purple-700"
+                            >
+                              <Target className="mr-2 h-4 w-4" />
+                              S'entraîner
+                            </Button>
+                            <Button onClick={() => handleAnalyzeOffer(offer)} variant="outline">
                               <TrendingUp className="mr-2 h-4 w-4" />
                               Analyser
                             </Button>
-                            <Button variant="outline" onClick={() => toast.info("Détails de l'offre")}>
-                              Voir détails
+                            <Button variant="outline" asChild>
+                              <a href={offer.url} target="_blank" rel="noopener noreferrer">
+                                <ExternalLink className="mr-2 h-4 w-4" />
+                                Voir l'offre
+                              </a>
                             </Button>
                           </div>
                         </div>
@@ -217,7 +277,7 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
                     </div>
                   </CardContent>
                 </Card>
-              ))}
+              )))}
             </div>
 
             <div className="flex justify-center pt-4">
@@ -246,11 +306,13 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Toutes</SelectItem>
-                    <SelectItem value="casablanca">Casablanca</SelectItem>
-                    <SelectItem value="rabat">Rabat</SelectItem>
-                    <SelectItem value="tanger">Tanger</SelectItem>
-                    <SelectItem value="marrakech">Marrakech</SelectItem>
-                    <SelectItem value="fes">Fès</SelectItem>
+                    <SelectItem value="Casablanca">Casablanca</SelectItem>
+                    <SelectItem value="Rabat">Rabat</SelectItem>
+                    <SelectItem value="Tanger">Tanger</SelectItem>
+                    <SelectItem value="Marrakech">Marrakech</SelectItem>
+                    <SelectItem value="Fès">Fès</SelectItem>
+                    <SelectItem value="Mohammédia">Mohammédia</SelectItem>
+                    <SelectItem value="Nouaceur">Nouaceur</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -294,14 +356,126 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
               </label>
             </div>
 
-            <Button onClick={handleSearch} className="w-full">
-              <Search className="mr-2 h-4 w-4" />
-              Rechercher
+            <Button onClick={handleSearch} className="w-full" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Recherche en cours...
+                </>
+              ) : (
+                <>
+                  <Search className="mr-2 h-4 w-4" />
+                  Rechercher
+                </>
+              )}
             </Button>
 
-            <div className="text-center text-sm text-gray-500 mt-4">
-              Utilisez les filtres pour affiner votre recherche
-            </div>
+            {/* Résultats de recherche */}
+            {searchResults.length > 0 ? (
+              <div className="space-y-4 mt-6">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-lg font-semibold">
+                    {searchResults.length} offres trouvées
+                  </h3>
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => setSearchResults([])}
+                  >
+                    Effacer les résultats
+                  </Button>
+                </div>
+
+                {searchResults.map((offer) => (
+                  <Card key={offer.id} className="hover:shadow-md transition-shadow">
+                    <CardContent className="p-6">
+                      <div className="flex gap-4">
+                        {/* Logo */}
+                        <div className="flex-shrink-0">
+                          <div className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center text-white font-bold">
+                            {offer.entreprise.charAt(0)}
+                          </div>
+                        </div>
+
+                        {/* Contenu */}
+                        <div className="flex-1">
+                          {/* Header */}
+                          <div className="flex items-start justify-between mb-2">
+                            <div>
+                              <h3 className="font-semibold text-lg text-gray-900 mb-1">{offer.titre}</h3>
+                              <div className="flex flex-wrap gap-3 text-sm text-gray-600">
+                                <div className="flex items-center gap-1">
+                                  <Building2 className="h-3 w-3" />
+                                  {offer.entreprise}
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <MapPin className="h-3 w-3" />
+                                  {offer.ville}
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <Clock className="h-3 w-3" />
+                                  {offer.datePublication}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex flex-col gap-1 items-end">
+                              <Badge className={`${getScoreBadgeColor(offer.scoreML)} border`}>
+                                {offer.scoreML}% match
+                              </Badge>
+                              <Badge variant="secondary" className="text-xs">
+                                {offer.probabilite}% acceptation
+                              </Badge>
+                            </div>
+                          </div>
+
+                          {/* Compétences */}
+                          {offer.competences && offer.competences.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mb-3">
+                              {offer.competences.map((comp: string, idx: number) => (
+                                <Badge key={idx} variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                                  {comp}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Info et Actions */}
+                          <div className="flex items-center justify-between">
+                            <div className="text-sm">
+                              <span className="font-semibold text-gray-900">{offer.salaire}</span>
+                              <span className="text-gray-500"> • {offer.type}</span>
+                            </div>
+                            <div className="flex gap-2">
+                              <Button 
+                                onClick={() => window.location.href = `/dashboard/interview-simulation?job_offer_id=${offer.id}`}
+                                className="bg-purple-600 hover:bg-purple-700"
+                              >
+                                <Target className="mr-2 h-4 w-4" />
+                                S'entraîner
+                              </Button>
+                              <Button onClick={() => handleAnalyzeOffer(offer)} variant="outline">
+                                <TrendingUp className="mr-2 h-4 w-4" />
+                                Analyser
+                              </Button>
+                              <Button variant="outline" asChild>
+                                <a href={offer.url} target="_blank" rel="noopener noreferrer">
+                                  <ExternalLink className="mr-2 h-4 w-4" />
+                                  Voir l'offre
+                                </a>
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            ) : !isLoading && (
+              <div className="text-center text-sm text-gray-500 mt-4">
+                Utilisez les filtres pour affiner votre recherche
+              </div>
+            )}
           </TabsContent>
 
           {/* Tab 3: Saisie manuelle */}

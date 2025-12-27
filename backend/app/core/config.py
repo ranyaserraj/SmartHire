@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Background scraping configuration
     AUTO_SCRAPING_ENABLED: bool = True  # Activer le scraping automatique au démarrage
     SCRAPING_INTERVAL_HOURS: int = 6  # Intervalle entre chaque scraping (en heures)
+
+    # Local AI (Ollama)
+    OLLAMA_HOST: str = "http://localhost:11434"
+    LOCAL_AI_MODEL: str = "llama3.2:3b"
     
     # Configuration Pydantic 2.x
     model_config = ConfigDict(
