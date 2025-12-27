@@ -7,7 +7,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { FileText, Upload, Trash2, Eye, MessageSquare, Loader2 } from "lucide-react"
+import { FileText, Upload, Trash2, MessageSquare, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { API_ENDPOINTS } from "@/lib/config"
 
@@ -15,6 +15,7 @@ interface CV {
   id: number
   nom_fichier: string
   date_upload: string
+  chemin_fichier: string
   competences_extraites: string[] | null
   created_at: string
 }
@@ -60,10 +61,6 @@ function CVsPage() {
 
   const handleUpload = () => {
     router.push("/dashboard")
-  }
-
-  const handleAnalyze = (id: number) => {
-    toast.success("Analyse démarrée pour le CV #" + id)
   }
 
   const handleDelete = async (id: number) => {
@@ -174,6 +171,29 @@ function CVsPage() {
                           </div>
 
                           <div className="flex gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                // Gérer les chemins relatifs et absolus
+                                let url = cv.chemin_fichier
+                                if (url.startsWith('/uploads/')) {
+                                  // Chemin relatif - préfixer avec l'URL du backend
+                                  url = `http://localhost:8000${url}`
+                                } else if (url.includes('uploads/cvs/')) {
+                                  // Chemin absolu - extraire juste le nom du fichier
+                                  const filename = url.split('/').pop() || url.split('\\').pop()
+                                  url = `http://localhost:8000/uploads/cvs/${filename}`
+                                } else {
+                                  // Format inconnu - essayer quand même
+                                  url = `http://localhost:8000/uploads/cvs/${url}`
+                                }
+                                window.open(url, '_blank')
+                              }}
+                            >
+                              <FileText className="mr-2 h-4 w-4" />
+                              Voir CV
+                            </Button>
                             {hasSkills && (
                               <Button
                                 variant="default"
@@ -185,10 +205,6 @@ function CVsPage() {
                                 Préparer l'entretien
                               </Button>
                             )}
-                            <Button variant="outline" size="sm" onClick={() => handleAnalyze(cv.id)}>
-                              <Eye className="mr-2 h-4 w-4" />
-                              Analyser
-                            </Button>
                             <Button variant="ghost" size="sm" onClick={() => handleDelete(cv.id)}>
                               <Trash2 className="h-4 w-4 text-red-500" />
                             </Button>

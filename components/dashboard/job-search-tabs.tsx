@@ -16,13 +16,15 @@ import { API_ENDPOINTS } from "@/lib/config"
 
 interface JobSearchTabsProps {
   onJobSelect: (jobText: string) => void
+  selectedCVId?: number | null
 }
 
-export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
+export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTabsProps) {
   const [recommendedOffers, setRecommendedOffers] = useState<any[]>([])
   const [searchResults, setSearchResults] = useState<any[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [manualInput, setManualInput] = useState("")
+  const [recommendedLimit, setRecommendedLimit] = useState(10)
   const [searchFilters, setSearchFilters] = useState({
     poste: "",
     ville: "",
@@ -36,10 +38,11 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
     loadRecommendedOffers()
   }, [])
   
-  const loadRecommendedOffers = async () => {
+  const loadRecommendedOffers = async (limit?: number) => {
     setIsLoading(true)
     try {
-      const response = await fetch(`${API_ENDPOINTS.JOBS.BASE}/recommended?limit=10`)
+      const currentLimit = limit || recommendedLimit
+      const response = await fetch(`${API_ENDPOINTS.JOBS.BASE}/recommended?limit=${currentLimit}`)
       
       if (!response.ok) {
         throw new Error("Erreur lors du chargement des offres")
@@ -52,6 +55,8 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
         toast.info("Aucune offre disponible", {
           description: "Le scraping va collecter de nouvelles offres automatiquement"
         })
+      } else if (limit && data.length > recommendedOffers.length) {
+        toast.success(`${data.length} offres chargées`)
       }
     } catch (error) {
       console.error("Erreur:", error)
@@ -63,10 +68,10 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
     }
   }
 
-  const handleAnalyzeOffer = (offer: any) => {
-    const offerText = `${offer.titre}\n${offer.entreprise}\n${offer.ville}\n${offer.type}\n${offer.salaire}\nCompétences requises: ${offer.competences.join(", ")}`
-    onJobSelect(offerText)
-    toast.success("Offre sélectionnée pour analyse")
+  const handleAnalyzeOffer = (offerId: number) => {
+    // Si un CV est sélectionné, l'inclure dans l'URL
+    const cvParam = selectedCVId ? `&cv_id=${selectedCVId}` : ""
+    window.location.href = `/dashboard/matching?job_offer_id=${offerId}${cvParam}`
   }
 
   const handleSearch = async () => {
@@ -261,7 +266,7 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
                               <Target className="mr-2 h-4 w-4" />
                               S'entraîner
                             </Button>
-                            <Button onClick={() => handleAnalyzeOffer(offer)} variant="outline">
+                            <Button onClick={() => handleAnalyzeOffer(offer.id)} variant="outline">
                               <TrendingUp className="mr-2 h-4 w-4" />
                               Analyser
                             </Button>
@@ -281,7 +286,25 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
             </div>
 
             <div className="flex justify-center pt-4">
-              <Button variant="outline">Voir plus d'offres</Button>
+              <Button 
+                variant="outline"
+                onClick={() => {
+                  const newLimit = recommendedLimit + 10
+                  setRecommendedLimit(newLimit)
+                  toast.info("Chargement de plus d'offres...")
+                  loadRecommendedOffers(newLimit)
+                }}
+                disabled={isLoading}
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Chargement...
+                  </>
+                ) : (
+                  "Voir plus d'offres"
+                )}
+              </Button>
             </div>
           </TabsContent>
 
@@ -453,7 +476,7 @@ export default function JobSearchTabs({ onJobSelect }: JobSearchTabsProps) {
                                 <Target className="mr-2 h-4 w-4" />
                                 S'entraîner
                               </Button>
-                              <Button onClick={() => handleAnalyzeOffer(offer)} variant="outline">
+                              <Button onClick={() => handleAnalyzeOffer(offer.id)} variant="outline">
                                 <TrendingUp className="mr-2 h-4 w-4" />
                                 Analyser
                               </Button>

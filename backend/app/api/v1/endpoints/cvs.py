@@ -388,11 +388,14 @@ async def upload_cv(
     print(f"   - competences_db: {len(competences_db) if competences_db else 0} compétences")
     print(f"   - contenu_texte: {len(contenu_texte)} caractères (vide: {not contenu_texte})")
     
+    # Sauvegarder le chemin relatif pour servir via HTTP
+    relative_path = f"/uploads/cvs/{filename}"
+    
     new_cv = CV(
         user_id=current_user.id,
         nom_fichier=original_filename,
         type_fichier=file_type,
-        chemin_fichier=file_path_str,
+        chemin_fichier=relative_path,
         nom_complet=nom_complet_db,
         email_cv=email_db,
         telephone_cv=telephone_db,

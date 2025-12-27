@@ -47,8 +47,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       items: [
         { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, path: "/dashboard" },
         { id: "cvs", label: "Mes CV", icon: FileText, path: "/dashboard/cvs" },
-        { id: "analyses", label: "Mes analyses", icon: BarChart3, path: "/dashboard/analyses" },
-        { id: "historique", label: "Historique", icon: Clock, path: "/dashboard/historique" },
+        { id: "history", label: "Historique", icon: Clock, path: "/dashboard/history" },
       ],
     },
     {

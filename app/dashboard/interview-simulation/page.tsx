@@ -678,22 +678,11 @@ export default function InterviewSimulationPage() {
                   <h3 className="font-semibold mb-2">📝 Comment ça marche ?</h3>
                   <ul className="text-sm space-y-1 text-gray-700">
                     <li>• 5 questions adaptées à l'offre d'emploi</li>
-                    <li>• Répondez à voix haute (reconnaissance vocale GRATUITE)</li>
+                    <li>• Répondez à voix haute</li>
                     <li>• Transcription en temps réel pendant que vous parlez</li>
                     <li>• Évaluation automatique de vos réponses</li>
                     <li>• Feedback détaillé et score final</li>
                   </ul>
-                </div>
-
-                <div className="bg-green-50 p-4 rounded-lg border border-green-200">
-                  <h3 className="font-semibold mb-2 flex items-center gap-2 text-green-800">
-                    <CheckCircle2 className="h-4 w-4" />
-                    100% GRATUIT !
-                  </h3>
-                  <p className="text-sm text-green-700">
-                    Utilise la <strong>Web Speech API</strong> de votre navigateur - aucun coût, aucune inscription
-                    externe requise !
-                  </p>
                 </div>
 
                 <div className="bg-amber-50 p-4 rounded-lg">

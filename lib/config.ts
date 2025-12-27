@@ -68,6 +68,23 @@ export const API_ENDPOINTS = {
     STATUS: (sessionId: string) => `${API_URL}/interview-simulation/session/${sessionId}/status`,
     HEALTH: `${API_URL}/interview-simulation/health`,
   },
+  
+  // Matching
+  MATCHING: {
+    MATCH_CV_TO_OFFER: `${API_URL}/matching/match-cv-to-offer`,
+  },
+  
+  // History
+  HISTORY: {
+    INTERVIEWS: `${API_URL}/history/interviews`,
+    GET_INTERVIEW: (id: number) => `${API_URL}/history/interviews/${id}`,
+    INTERVIEW_DETAIL: (id: number) => `${API_URL}/history/interviews/${id}`,
+    DELETE_INTERVIEW: (id: number) => `${API_URL}/history/interviews/${id}`,
+    MATCHINGS: `${API_URL}/history/matchings`,
+    MATCHING_DETAIL: (id: number) => `${API_URL}/history/matchings/${id}`,
+    DELETE_MATCHING: (id: number) => `${API_URL}/history/matchings/${id}`,
+    STATISTICS: `${API_URL}/history/statistics`,
+  },
 }
 
 // Configuration des uploads

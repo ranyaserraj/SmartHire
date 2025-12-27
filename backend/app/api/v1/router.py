@@ -10,6 +10,8 @@ from app.api.v1.endpoints import (
     scrapers,
     interview_prep,
     interview_simulation,
+    matching,
+    history,
 )
 
 api_router = APIRouter()
@@ -24,5 +26,7 @@ api_router.include_router(alerts.router, prefix="/alerts", tags=["alerts"])
 api_router.include_router(scrapers.router, prefix="/scrapers", tags=["scrapers"])
 api_router.include_router(interview_prep.router, prefix="/interview-prep", tags=["interview-prep"])
 api_router.include_router(interview_simulation.router, prefix="/interview-simulation", tags=["interview-simulation"])
+api_router.include_router(matching.router, prefix="/matching", tags=["matching"])
+api_router.include_router(history.router, prefix="/history", tags=["history"])
 
 

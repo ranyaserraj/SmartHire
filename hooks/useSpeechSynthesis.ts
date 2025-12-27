@@ -81,7 +81,10 @@ export function useSpeechSynthesis(): UseSpeechSynthesisReturn {
       }
 
       utterance.onerror = (event) => {
-        console.error("Speech synthesis error:", event)
+        // Ignorer l'erreur "interrupted" qui est normale quand on passe à la question suivante
+        if (event.error !== 'interrupted' && event.error !== 'canceled') {
+          console.error("Speech synthesis error:", event.error)
+        }
         setIsSpeaking(false)
       }
 

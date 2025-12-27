@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.deps import get_current_user
 from app.database import get_db
 from app.models.offer import Offer
+from app.models.interview_history import InterviewHistory
 from app.schemas.interview_simulation import (
     InterviewSessionStart,
     InterviewSessionResponse,
@@ -20,6 +21,7 @@ from app.schemas.interview_simulation import (
 )
 from app.services.interview_evaluator import InterviewEvaluator
 from app.services.local_ai_service import LocalAIService
+from datetime import datetime
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -72,6 +74,12 @@ async def start_interview_session(
             required_skills=skills,
             num_questions=payload.num_questions,
         )
+        
+        # Ajouter le job_offer_id à la session
+        session_id = result["session_id"]
+        session = interview_evaluator.get_session(session_id)
+        if session:
+            session.job_offer_id = payload.job_offer_id
         
         return InterviewSessionResponse(**result)
     
@@ -134,6 +142,7 @@ async def get_session_status(
 @router.post("/evaluate/{session_id}", response_model=FinalEvaluation)
 async def evaluate_interview(
     session_id: str,
+    db: Session = Depends(get_db),
     current_user: Any = Depends(get_current_user),
 ):
     """
@@ -143,6 +152,89 @@ async def evaluate_interview(
     
     try:
         result = await interview_evaluator.evaluate_interview(session_id)
+        
+        # Enregistrer dans l'historique
+        session = interview_evaluator.get_session(session_id)
+        if session:
+            # Calculer la durée
+            duree_minutes = None
+            if session.started_at:
+                duree_minutes = (datetime.now() - session.started_at).total_seconds() / 60
+            
+            # Récupérer job_offer_id et company_name (avec fallback pour anciennes sessions)
+            job_offer_id = getattr(session, 'job_offer_id', None)
+            company_name = getattr(session, 'company_name', None) or getattr(session, 'company', None)
+            
+            # Construire les questions_reponses avec la question et la réponse complètes
+            questions_reponses = []
+            for eval_item in result.get("answers_evaluation", []):
+                q_id = eval_item["question_id"]
+                # Trouver la question correspondante
+                question_obj = next((q for q in session.questions if q["question_id"] == q_id), None)
+                if question_obj:
+                    questions_reponses.append({
+                        "question": question_obj.get("question_text", ""),
+                        "reponse": session.answers.get(q_id, ""),
+                        "score": eval_item["score"],
+                        "feedback": eval_item["feedback"],
+                        "key_points_covered": eval_item.get("key_points_covered", []),
+                        "improvements": eval_item.get("improvements", [])
+                    })
+            
+            # Extraire les compétences démontrées des évaluations
+            competences_demontrees = []
+            for question in session.questions:
+                skill = question.get("skill_assessed", "")
+                if skill and skill not in competences_demontrees:
+                    competences_demontrees.append(skill)
+            
+            history_entry = InterviewHistory(
+                user_id=current_user.id,
+                cv_id=None,  # TODO: Ajouter cv_id si disponible
+                job_offer_id=job_offer_id,
+                job_title=session.job_title,
+                company_name=company_name,
+                session_id=session_id,
+                score_global=result["overall_score"],
+                total_questions=len(session.questions),
+                questions_answered=len(session.answers),
+                points_forts=result.get("strengths", []),
+                axes_amelioration=result.get("weaknesses", []),
+                competences_demontrees=competences_demontrees,
+                questions_reponses=questions_reponses,
+                recommandations="\n".join(result.get("recommendations", [])),
+                duree_entretien_minutes=duree_minutes,
+            )
+            
+            db.add(history_entry)
+            db.flush()  # Flush pour obtenir l'ID de history_entry
+            
+            # Sauvegarder chaque réponse du candidat dans la table interview_answers
+            from app.models.interview_answer import InterviewAnswer
+            import json
+            
+            for eval_item in result.get("answers_evaluation", []):
+                q_id = eval_item["question_id"]
+                question_obj = next((q for q in session.questions if q["question_id"] == q_id), None)
+                
+                if question_obj:
+                    answer_entry = InterviewAnswer(
+                        interview_history_id=history_entry.id,
+                        question_id=q_id,
+                        question_text=question_obj.get("question_text", ""),
+                        skill_assessed=question_obj.get("skill_assessed", ""),
+                        difficulty=question_obj.get("difficulty", ""),
+                        answer_text=session.answers.get(q_id, ""),  # LA VRAIE RÉPONSE DU CANDIDAT
+                        score=eval_item["score"],
+                        feedback=eval_item["feedback"],
+                        key_points_covered=json.dumps(eval_item.get("key_points_covered", []), ensure_ascii=False),
+                        improvements=json.dumps(eval_item.get("improvements", []), ensure_ascii=False),
+                    )
+                    db.add(answer_entry)
+            
+            db.commit()
+            logger.info(f"✅ Historique entretien enregistré (ID: {history_entry.id}) avec {len(session.answers)} réponses")
+        
         return FinalEvaluation(**result)
     
     except ValueError as e:

@@ -1,13 +1,17 @@
 from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy import desc
+from sqlalchemy import desc, and_
 from typing import List, Optional
 from datetime import datetime, timedelta
 from app.database import get_db
 from app.models.offer import Offer
+from app.models.cv import CV
 from app.schemas.job import OfferCreate, OfferResponse, OfferSearchParams
+from app.core.deps import get_current_user
+from app.services.matching_service import MatchingService
 
 router = APIRouter()
+matching_service = MatchingService()
 
 
 @router.get("/recommended", response_model=List[dict])
