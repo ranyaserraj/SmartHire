@@ -37,4 +37,26 @@ def get_current_user(
         print(f"❌ User not found for email: {email}")
         raise credentials_exception
     
+    # Check if user is active
+    if not getattr(user, 'is_active', True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User account is inactive"
+        )
+    
     return user
+
+
+def get_current_admin_user(
+    current_user: User = Depends(get_current_user)
+) -> User:
+    """Get current user and verify they have admin role"""
+    user_role = getattr(current_user, 'role', 'candidat')
+    
+    if user_role != 'admin':
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden. Admin privileges required."
+        )
+    
+    return current_user

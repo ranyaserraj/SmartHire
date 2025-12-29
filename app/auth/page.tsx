@@ -125,7 +125,19 @@ export default function AuthPage() {
     try {
       await login(loginEmail, loginPassword)
       toast.success("Connexion réussie !")
-      router.push("/dashboard")
+      
+      // Redirection en fonction du rôle
+      const userStr = localStorage.getItem("user")
+      if (userStr) {
+        const user = JSON.parse(userStr)
+        if (user.role === "admin") {
+          router.push("/admin")
+        } else {
+          router.push("/dashboard")
+        }
+      } else {
+        router.push("/dashboard")
+      }
     } catch (error: any) {
       toast.error(error.message || "Erreur lors de la connexion")
       setErrors({ loginPassword: "Email ou mot de passe incorrect" })

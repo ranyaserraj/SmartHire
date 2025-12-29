@@ -18,6 +18,8 @@ interface User {
   type_contrat_prefere?: string
   secteur_activite?: string
   accepte_teletravail?: boolean
+  role?: string  // 'candidat' ou 'admin'
+  is_active?: boolean
 }
 
 interface AuthContextType {
@@ -52,7 +54,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false)
     } else {
       const token = localStorage.getItem("token")
-      if (token) {
+      const storedUser = localStorage.getItem("user")
+      
+      if (token && storedUser) {
+        // Utiliser les données utilisateur stockées si disponibles
+        try {
+          setUser(JSON.parse(storedUser))
+        } catch (error) {
+          console.error("Error parsing stored user:", error)
+        }
+        setLoading(false)
+        // Optionnellement, vérifier le token en arrière-plan
+        fetchUser(token)
+      } else if (token) {
         fetchUser(token)
       } else {
         setLoading(false)
@@ -124,7 +138,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       const data = await response.json()
       localStorage.setItem("token", data.access_token)
-      await fetchUser(data.access_token)
+      
+      // Stocker les informations utilisateur si disponibles dans la réponse
+      if (data.user) {
+        const userData = data.user
+        setUser(userData)
+        localStorage.setItem("user", JSON.stringify(userData))
+      } else {
+        // Fallback: récupérer les infos utilisateur si non présentes
+        await fetchUser(data.access_token)
+      }
     }
   }
 
@@ -226,6 +249,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.removeItem("mockUser")
     } else {
       localStorage.removeItem("token")
+      localStorage.removeItem("user")
     }
     setUser(null)
   }

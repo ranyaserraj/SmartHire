@@ -20,6 +20,10 @@ class User(Base):
     secteur_activite = Column(String(100), nullable=True)  # Informatique, Finance, etc.
     accepte_teletravail = Column(Boolean, default=False)  # Accepte le télétravail
     
+    # Champs d'administration
+    role = Column(String(20), nullable=False, default='candidat')  # 'candidat' ou 'admin'
+    is_active = Column(Boolean, default=True)  # Compte actif ou non
+    
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 

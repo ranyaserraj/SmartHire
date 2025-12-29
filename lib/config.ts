@@ -100,6 +100,20 @@ export const API_ENDPOINTS = {
     GENERATE: `${API_URL}/cover-letter/generate`,
     HEALTH: `${API_URL}/cover-letter/health`,
   },
+  
+  // Admin
+  ADMIN: {
+    STATS: `${API_URL}/admin/stats`,
+    USERS: `${API_URL}/admin/users`,
+    CREATE_USER: `${API_URL}/admin/users`,
+    USER_DETAIL: (userId: number) => `${API_URL}/admin/users/${userId}`,
+    UPDATE_USER: (userId: number) => `${API_URL}/admin/users/${userId}`,
+    DELETE_USER: (userId: number) => `${API_URL}/admin/users/${userId}`,
+    USER_ACTIVITY: (userId: number) => `${API_URL}/admin/users/${userId}/activity`,
+    RECENT_ACTIVITY: `${API_URL}/admin/activity/recent`,
+    COUNT_BY_ROLE: `${API_URL}/admin/users/count/by-role`,
+    COUNT_BY_STATUS: `${API_URL}/admin/users/count/by-status`,
+  },
 }
 
 // Configuration des uploads

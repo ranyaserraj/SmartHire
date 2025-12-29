@@ -5,6 +5,7 @@ from pathlib import Path
 from .database import engine, Base
 from .config import settings, create_upload_dirs
 from .api.v1.router import api_router
+from .init_admin import initialize_admin_system
 
 # Create FastAPI app
 app = FastAPI(
@@ -29,6 +30,14 @@ app.add_middleware(
 print("Creating database tables...")
 Base.metadata.create_all(bind=engine)
 print("✓ Database tables created")
+
+# Initialize admin system (add columns and create default admin)
+try:
+    initialize_admin_system()
+except Exception as e:
+    print(f"Warning: Could not initialize admin system: {e}")
+    import traceback
+    traceback.print_exc()
 
 # Create upload directories
 print("Creating upload directories...")

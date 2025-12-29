@@ -66,10 +66,36 @@ def login(user_data: UserLogin, db: Session = Depends(get_db)):
             detail="Incorrect email or password"
         )
     
+    # Vérifier si l'utilisateur est actif
+    is_active = getattr(user, 'is_active', True)
+    if not is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is inactive. Please contact administrator."
+        )
+    
     # Créer le token JWT avec l'email (comme attendu par get_current_user)
     access_token = create_access_token(data={"sub": user.email})
     
-    return {"access_token": access_token, "token_type": "bearer"}
+    # Préparer les informations utilisateur
+    user_info = {
+        "id": user.id,
+        "email": user.email,
+        "nom": user.nom,
+        "prenom": user.prenom,
+        "full_name": user.full_name,
+        "role": getattr(user, 'role', 'candidat'),
+        "is_active": is_active,
+        "telephone": user.telephone,
+        "photo_profil": user.photo_profil,
+        "ville_preferee": user.ville_preferee,
+    }
+    
+    return {
+        "access_token": access_token, 
+        "token_type": "bearer",
+        "user": user_info
+    }
 
 
 
