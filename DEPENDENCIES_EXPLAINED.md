@@ -137,23 +137,112 @@ similarity = cosine_similarity(vectors[0], vectors[1])
 
 ### Traitement de Documents
 
-#### **PyPDF2==3.0.1**
-- **Utilité** : Extraction de texte depuis PDF
+#### **pdfplumber==0.11.0+**
+- **Utilité** : Extraction de texte depuis PDF avec coordonnées spatiales
 - **Pourquoi** :
-  - Pur Python (pas de dépendances externes)
-  - Facile à utiliser
-  - Support de la plupart des PDF
-- **Limite** : Ne fonctionne pas avec les PDF scannés (images)
-- **Alternative** : pdfplumber (plus robuste), pytesseract (pour OCR)
+  - Extraction avec positions (x, y) pour gérer les colonnes et tableaux
+  - Plus robuste que PyPDF2 pour les CV complexes
+  - Préserve la structure spatiale du document
+  - Support des mises en page multi-colonnes
+- **Avantages sur PyPDF2** :
+  - Tri spatial des blocs de texte (haut→bas, gauche→droite)
+  - Gestion des CV en colonnes
+  - Extraction de tableaux structurés
 - **Exemple** :
 ```python
-import PyPDF2
+import pdfplumber
 
 with open('cv.pdf', 'rb') as file:
-    pdf_reader = PyPDF2.PdfReader(file)
-    text = ""
-    for page in pdf_reader.pages:
-        text += page.extract_text()
+    pdf = pdfplumber.open(file)
+    for page in pdf.pages:
+        # Extraction avec coordonnées
+        words = page.extract_words(x_tolerance=3, y_tolerance=3)
+        # Regrouper par lignes et trier spatialement
+        for word in words:
+            print(f"Position: ({word['x0']}, {word['top']}), Texte: {word['text']}")
+```
+
+#### **pytesseract==0.3.10+**
+- **Utilité** : OCR (Optical Character Recognition) pour PDF scannés
+- **Pourquoi** :
+  - Fallback automatique si pdfplumber ne trouve pas de texte
+  - Extraction depuis PDF scannés (images)
+  - Support multi-langues (fra+eng)
+- **Dépendance externe** : Tesseract OCR (binaire système)
+- **Installation** :
+  - Windows : https://github.com/UB-Mannheim/tesseract/wiki
+  - Linux : `sudo apt install tesseract-ocr tesseract-ocr-fra`
+  - Mac : `brew install tesseract tesseract-lang`
+- **Exemple** :
+```python
+import pytesseract
+from pdf2image import convert_from_path
+
+# Convertir PDF en images
+images = convert_from_path('cv_scanne.pdf')
+
+# OCR sur chaque page
+for image in images:
+    text = pytesseract.image_to_string(image, lang='fra+eng')
+    print(text)
+```
+
+#### **pdf2image==1.16.3+**
+- **Utilité** : Conversion PDF → Images pour OCR
+- **Pourquoi** :
+  - Nécessaire pour pytesseract (OCR sur images)
+  - Utilisé quand pdfplumber ne trouve pas de texte (PDF scanné)
+- **Dépendance externe** : Poppler (binaire système)
+- **Installation** :
+  - Windows : https://github.com/oschwartz10612/poppler-windows/releases/
+  - Linux : `sudo apt install poppler-utils`
+  - Mac : `brew install poppler`
+- **Exemple** :
+```python
+from pdf2image import convert_from_path
+
+# Convertir PDF en images (une par page)
+images = convert_from_path('document.pdf', dpi=300)
+
+for i, image in enumerate(images):
+    image.save(f'page_{i}.png', 'PNG')
+```
+
+#### **Pillow (PIL)==10.0.0+**
+- **Utilité** : Traitement d'images
+- **Pourquoi** :
+  - Nécessaire pour pytesseract (OCR)
+  - Manipulation d'images extraites des PDF
+  - Redimensionnement, rotation, filtres
+- **Exemple** :
+```python
+from PIL import Image
+import pytesseract
+
+image = Image.open('cv_scan.jpg')
+text = pytesseract.image_to_string(image, lang='fra')
+```
+
+#### **rapidfuzz==3.5.0+**
+- **Utilité** : Fuzzy string matching (similarité de chaînes)
+- **Pourquoi** :
+  - Détection de sections CV avec typos ("Compétance" → "Compétences")
+  - Gestion des variations ("Skills" / "Compétences" / "Expertise")
+  - Matching de compétences avec variations orthographiques
+  - Beaucoup plus rapide que fuzzywuzzy
+- **Algorithmes** : Levenshtein distance, ratio, partial_ratio
+- **Exemple** :
+```python
+from rapidfuzz import fuzz
+
+# Matching de sections
+section_keywords = ['compétences', 'skills', 'expertise']
+line_clean = 'Compétance'  # Typo
+
+for keyword in section_keywords:
+    score = fuzz.partial_ratio(keyword, line_clean)
+    print(f"{keyword}: {score}%")
+    # "compétences": 91% → MATCH !
 ```
 
 #### **python-docx==1.1.0**

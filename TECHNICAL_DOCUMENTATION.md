@@ -54,90 +54,240 @@
 
 ## 🧠 Intelligence Artificielle et NLP
 
-### 1. **Analyse de CV (Text Mining + NLP)**
+### 1. **Analyse de CV (Base de Données JSON + Parsing Intelligent)**
 
 #### Technologies Utilisées
-- **PyPDF2** : Extraction de texte depuis PDF
-- **python-docx** : Extraction de texte depuis DOCX
-- **spaCy** : Traitement du langage naturel (NLP)
-- **Ollama** : Modèle IA local pour analyse sémantique
+- **pdfplumber** : Extraction de texte depuis PDF avec coordonnées spatiales
+- **Tesseract OCR** : Extraction depuis PDF scannés (images)
+- **Base de Données JSON** : 2690+ compétences référencées (resume_skills_complete_fr.json)
+- **rapidfuzz** : Fuzzy matching pour variations et typos
+- **Ollama** : Modèle IA local pour analyse sémantique (optionnel)
 
 #### Implémentation
 
-**Fichier** : `backend/app/services/cv_analyzer.py`
+**Fichiers principaux** :
+- `backend/app/services/cv_extractor_v3.py` - Extracteur principal
+- `backend/app/services/skills_loader.py` - Loader de compétences JSON
+- `backend/data/resume_skills_complete_fr.json` - Base de 2690+ compétences
 
 ```python
-# 1. EXTRACTION DE TEXTE (Text Mining)
-def extract_text_from_pdf(file_path: str) -> str:
-    """
-    Utilise PyPDF2 pour extraire le texte brut du PDF
-    - Ouvre le fichier en mode binaire
-    - Itère sur toutes les pages
-    - Extrait le texte de chaque page
-    """
-    with open(file_path, 'rb') as file:
-        pdf_reader = PyPDF2.PdfReader(file)
-        text = ""
-        for page in pdf_reader.pages:
-            text += page.extract_text()
-    return text
+# 1. EXTRACTION DE TEXTE AVEC COORDONNÉES SPATIALES
+import pdfplumber
+import pytesseract
+from pdf2image import convert_from_path
 
-# 2. NLP - EXTRACTION D'INFORMATIONS STRUCTURÉES
-def extract_structured_info(text: str) -> dict:
+def extract_from_pdf(file_path: str) -> Dict:
     """
-    Utilise spaCy et Regex pour extraire :
-    - Nom (via patterns regex)
-    - Email (via regex)
-    - Téléphone (via regex)
-    - Compétences (via spaCy NER + keywords matching)
-    - Expériences (via spaCy dependency parsing)
-    - Formations (via keywords + NER)
+    Utilise pdfplumber pour extraction avec coordonnées spatiales
+    - Extrait les mots avec positions (x, y)
+    - Tri spatial : haut→bas, gauche→droite
+    - Gère les CV en colonnes et tableaux
+    - Fallback OCR si PDF scanné
     """
-    nlp = spacy.load("fr_core_news_sm")  # Modèle français
-    doc = nlp(text)
+    text_blocks = []
     
-    # Named Entity Recognition (NER)
-    for ent in doc.ents:
-        if ent.label_ == "PER":  # Personne
-            extracted_name = ent.text
-        if ent.label_ == "ORG":  # Organisation
-            companies.append(ent.text)
+    with pdfplumber.open(file_path) as pdf:
+        for page in pdf.pages:
+            # Extraction spatiale
+            words = page.extract_words(x_tolerance=3, y_tolerance=3)
+            
+            # Regrouper par lignes (même y) et trier (x)
+            lines_dict = defaultdict(list)
+            for word in words:
+                y_coord = round(word['top'])
+                lines_dict[y_coord].append((word['x0'], word['text']))
+            
+            # Trier et assembler
+            for y in sorted(lines_dict.keys()):
+                line_words = sorted(lines_dict[y], key=lambda x: x[0])
+                line_text = ' '.join([w[1] for w in line_words])
+                text_blocks.append(line_text)
     
-    # Extraction par patterns regex
-    email = re.search(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b', text)
-    phone = re.search(r'(\+\d{1,3})?[\s.-]?\(?\d{1,4}\)?[\s.-]?\d{1,4}[\s.-]?\d{1,9}', text)
+    full_text = '\n'.join(text_blocks)
     
-    return structured_data
+    # Si texte vide → PDF scanné → OCR
+    if len(full_text.strip()) < 50:
+        images = convert_from_path(file_path)
+        all_text = []
+        for image in images:
+            page_text = pytesseract.image_to_string(image, lang='fra+eng')
+            all_text.append(page_text)
+        full_text = '\n'.join(all_text)
+    
+    return parse_cv_text(full_text, text_blocks)
 
-# 3. ANALYSE SÉMANTIQUE AVEC IA (Ollama)
-def analyze_cv_with_ai(cv_text: str) -> dict:
+# 2. EXTRACTION DE COMPÉTENCES AVEC BASE DE DONNÉES JSON
+def extract_skills_from_dataset(text: str, section_lines: List[str]) -> Dict:
     """
-    Envoie le texte à Ollama pour une analyse approfondie :
-    - Compétences techniques identifiées
-    - Niveau d'expérience
-    - Points forts et axes d'amélioration
-    - Recommandations
-    """
-    prompt = f"""
-    Analyse ce CV et extrais :
-    1. Compétences techniques principales
-    2. Années d'expérience
-    3. Points forts
-    4. Axes d'amélioration
+    Utilise une base de données JSON de 2690+ compétences
     
-    CV:
-    {cv_text}
-    """
+    Base de données : resume_skills_complete_fr.json
+    - 2317 compétences techniques (Python, React, Docker, etc.)
+    - 373 soft skills (Leadership, Communication, etc.)
+    - Source : 9544 CV réels analysés
     
-    response = ollama.chat(model="llama2", messages=[{"role": "user", "content": prompt}])
-    return parse_ai_response(response)
+    Stratégie en 5 étapes :
+    1. Split texte par séparateurs (, ; / • |)
+    2. Matching exact avec base JSON (word boundary)
+    3. Recherche compétences composées (mots à proximité < 30 car)
+    4. Fuzzy matching avec rapidfuzz (variations, typos)
+    5. Filtrage stopwords et faux positifs
+    """
+    # Charger la base JSON (singleton)
+    skills_loader = get_skills_loader()
+    all_technical = skills_loader.technical_skills  # 2317 skills
+    all_soft = skills_loader.soft_skills  # 373 skills
+    
+    found_technical = set()
+    found_soft = set()
+    
+    # Matching exact avec word boundary
+    for skill in all_technical:
+        if re.search(r'\b' + re.escape(skill.lower()) + r'\b', text.lower()):
+            found_technical.add(skill)
+    
+    # Compétences composées (ex: "Machine Learning")
+    for skill in all_technical:
+        if ' ' in skill:  # Compétence multi-mots
+            skill_words = skill.lower().split()
+            
+            # Vérifier que tous les mots sont présents
+            all_words_found = all(
+                re.search(r'\b' + re.escape(w) + r'\b', text.lower())
+                for w in skill_words
+            )
+            
+            if all_words_found:
+                # Vérifier proximité des mots (< 30 caractères)
+                positions = []
+                for word in skill_words:
+                    matches = re.finditer(r'\b' + re.escape(word) + r'\b', text.lower())
+                    positions.extend([m.start() for m in matches])
+                
+                if positions:
+                    positions.sort()
+                    if max(positions) - min(positions) <= 30:
+                        found_technical.add(skill)
+    
+    # Fuzzy matching avec rapidfuzz (variations, typos)
+    from rapidfuzz import fuzz
+    text_segments = re.split(r'[,;•|\n]', text)
+    
+    for skill in all_technical:
+        if skill not in found_technical:
+            for segment in text_segments:
+                score = fuzz.ratio(skill.lower(), segment.lower().strip())
+                if score >= 90:  # Seuil strict
+                    found_technical.add(skill)
+                    break
+    
+    # Filtrage stopwords
+    excluded_words = {'avec', 'sans', 'pour', 'manager', 'director', ...}
+    verified_technical = [
+        s for s in found_technical
+        if s.lower() not in excluded_words and 2 < len(s) < 50
+    ]
+    
+    return {
+        'technical': sorted(verified_technical),
+        'soft': sorted(list(found_soft))
+    }
+
+# 3. DÉTECTION DE SECTIONS (Fuzzy Matching)
+def detect_sections_fuzzy(lines: List[str]) -> Dict:
+    """
+    Détection de sections avec fuzzy matching (rapidfuzz)
+    
+    Gère :
+    - Typos : "Compétance" → "Compétences"
+    - Variations : "Skills" / "Compétences" / "Expertise"
+    - Symboles : "📌 Compétences" / "● Skills"
+    - Accents : "Experience" / "Expérience"
+    
+    Seuil : 85% de similarité
+    """
+    from rapidfuzz import fuzz
+    
+    section_patterns = {
+        'competences': ['compétences', 'skills', 'expertise', 'maîtrise'],
+        'experience': ['expérience', 'work experience', 'parcours'],
+        'formation': ['formation', 'education', 'études', 'diplômes'],
+        'langues': ['langues', 'languages', 'idiomas']
+    }
+    
+    sections = {}
+    current_section = None
+    
+    for line in lines:
+        line_clean = re.sub(r'[^\w\s]', '', line.lower())
+        
+        # Fuzzy match avec chaque pattern
+        best_section = None
+        best_score = 0
+        
+        for section_name, keywords in section_patterns.items():
+            for keyword in keywords:
+                score = fuzz.partial_ratio(keyword, line_clean)
+                if score > 85 and score > best_score:
+                    best_section = section_name
+                    best_score = score
+        
+        if best_section:
+            current_section = best_section
+            sections[current_section] = []
+        elif current_section:
+            sections[current_section].append(line)
+    
+    return sections
+
+# 4. EXTRACTION INFORMATIONS CONTACT (Scoring Intelligent)
+def extract_name_intelligent(lines: List[str]) -> str:
+    """
+    Détection intelligente du nom (20 premières lignes)
+    
+    Scoring multi-critères :
+    - Position haute (+5 points)
+    - MAJUSCULES (+4 points)
+    - 2-4 mots (+5 points - optimal pour prénom+nom)
+    - Que des lettres (+3 points)
+    - Longueur 5-40 car (+2 points)
+    - Pas de chiffres (-5 points)
+    - Pas de keywords CV (-∞)
+    """
+    candidates = []
+    
+    for i, line in enumerate(lines[:20]):
+        score = 0
+        words = line.split()
+        
+        if line.isupper() and len(words) <= 4:
+            score += 4
+        if 2 <= len(words) <= 4:
+            score += 5  # Optimal
+        if all(re.match(r'^[A-ZÀ-ÿa-z\'-]+$', word) for word in words):
+            score += 3
+        
+        position_bonus = (20 - i) / 4
+        score += position_bonus
+        
+        if 5 <= len(line) <= 40:
+            score += 2
+        
+        candidates.append((line, score))
+    
+    candidates.sort(key=lambda x: x[1], reverse=True)
+    return candidates[0][0] if candidates[0][1] > 0 else ""
 ```
 
 **Logique** :
-1. **Text Mining** : Extraction brute du texte depuis PDF/DOCX
-2. **NLP Preprocessing** : Tokenization, lemmatization via spaCy
-3. **Information Extraction** : Regex + NER pour données structurées
-4. **Semantic Analysis** : IA (Ollama) pour analyse contextuelle
+1. **Text Extraction** : pdfplumber avec coordonnées spatiales (x, y)
+2. **OCR Fallback** : Tesseract pour PDF scannés
+3. **Skills Extraction** : Base de données JSON (2690+ compétences)
+4. **Fuzzy Matching** : rapidfuzz pour variations et typos
+5. **Intelligent Parsing** : Détection de sections, scoring multi-critères
+6. **Structured Output** : JSON avec toutes les informations extraites
+
+**📊 Voir fichier `CV_EXTRACTION_REAL_IMPLEMENTATION.md` pour détails complets**
 
 ---
 
