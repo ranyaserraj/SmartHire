@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
-import { Search, Building2, MapPin, TrendingUp, Clock, Briefcase, Loader2, ExternalLink, Target } from "lucide-react"
+import { Search, Building2, MapPin, TrendingUp, Clock, Briefcase, Loader2, ExternalLink, Target, Heart, FileText } from "lucide-react"
 import { toast } from "sonner"
 import { API_ENDPOINTS } from "@/lib/config"
 
@@ -25,6 +25,7 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
   const [isLoading, setIsLoading] = useState(false)
   const [manualInput, setManualInput] = useState("")
   const [recommendedLimit, setRecommendedLimit] = useState(10)
+  const [favorites, setFavorites] = useState<Set<number>>(new Set())
   const [searchFilters, setSearchFilters] = useState({
     poste: "",
     ville: "",
@@ -33,10 +34,77 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
     remote: false,
   })
   
-  // Charger les offres recommandées au montage du composant
+  // Charger les offres recommandées et les favoris au montage du composant
   useEffect(() => {
     loadRecommendedOffers()
+    loadFavorites()
   }, [])
+  
+  const loadFavorites = async () => {
+    const token = localStorage.getItem("token")
+    if (!token) return
+    
+    try {
+      const response = await fetch(API_ENDPOINTS.FAVORITES.LIST, {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        const favoriteIds = new Set(data.map((fav: any) => fav.job_offer_id))
+        setFavorites(favoriteIds)
+      }
+    } catch (error) {
+      console.error("Erreur lors du chargement des favoris:", error)
+    }
+  }
+  
+  const toggleFavorite = async (jobOfferId: number, event: React.MouseEvent) => {
+    event.stopPropagation()
+    
+    const token = localStorage.getItem("token")
+    if (!token) {
+      toast.error("Vous devez être connecté pour ajouter des favoris")
+      return
+    }
+    
+    try {
+      const response = await fetch(API_ENDPOINTS.FAVORITES.TOGGLE(jobOfferId), {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      })
+      
+      if (response.ok) {
+        const data = await response.json()
+        
+        if (data.is_favorite) {
+          setFavorites(prev => new Set([...prev, jobOfferId]))
+          toast.success("Offre ajoutée aux favoris ❤️")
+          // Recharger les offres pour mettre à jour le compteur
+          loadRecommendedOffers(recommendedLimit)
+        } else {
+          setFavorites(prev => {
+            const newSet = new Set(prev)
+            newSet.delete(jobOfferId)
+            return newSet
+          })
+          toast.info("Offre retirée des favoris")
+          // Recharger les offres pour mettre à jour le compteur
+          loadRecommendedOffers(recommendedLimit)
+        }
+      } else {
+        toast.error("Erreur lors de la mise à jour des favoris")
+      }
+    } catch (error) {
+      console.error("Erreur:", error)
+      toast.error("Erreur lors de la mise à jour des favoris")
+    }
+  }
   
   const loadRecommendedOffers = async (limit?: number) => {
     setIsLoading(true)
@@ -217,7 +285,18 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
                       <div className="flex-1">
                         <div className="flex items-start justify-between mb-2">
                           <div>
-                            <h4 className="font-semibold text-gray-900 mb-1">{offer.titre}</h4>
+                            <div className="flex items-center gap-2 mb-1">
+                              <h4 className="font-semibold text-gray-900">{offer.titre}</h4>
+                              <button
+                                onClick={(e) => toggleFavorite(offer.id, e)}
+                                className="transition-all hover:scale-110"
+                                title={favorites.has(offer.id) ? "Retirer des favoris" : "Ajouter aux favoris"}
+                              >
+                                <Heart 
+                                  className={`h-5 w-5 ${favorites.has(offer.id) ? 'fill-red-500 text-red-500' : 'text-gray-400 hover:text-red-400'}`}
+                                />
+                              </button>
+                            </div>
                             <div className="flex items-center gap-3 text-sm text-gray-600">
                               <div className="flex items-center gap-1">
                                 <Building2 className="h-3 w-3" />
@@ -240,6 +319,12 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
                             <Badge variant="secondary" className="text-xs">
                               {offer.probabilite}% acceptation
                             </Badge>
+                            {offer.favoris_count > 0 && (
+                              <Badge variant="outline" className="text-xs text-red-500 border-red-200 bg-red-50">
+                                <Heart className="h-3 w-3 mr-1 fill-red-500" />
+                                {offer.favoris_count}
+                              </Badge>
+                            )}
                           </div>
                         </div>
 
@@ -258,19 +343,29 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
                             <span className="font-semibold text-gray-900">{offer.salaire}</span>
                             <span className="text-gray-500"> • {offer.type}</span>
                           </div>
-                          <div className="flex gap-2">
+                          <div className="flex gap-2 flex-wrap">
                             <Button 
                               onClick={() => window.location.href = `/dashboard/interview-simulation?job_offer_id=${offer.id}`}
                               className="bg-purple-600 hover:bg-purple-700"
+                              size="sm"
                             >
                               <Target className="mr-2 h-4 w-4" />
                               S'entraîner
                             </Button>
-                            <Button onClick={() => handleAnalyzeOffer(offer.id)} variant="outline">
+                            <Button onClick={() => handleAnalyzeOffer(offer.id)} variant="outline" size="sm">
                               <TrendingUp className="mr-2 h-4 w-4" />
                               Analyser
                             </Button>
-                            <Button variant="outline" asChild>
+                            <Button 
+                              onClick={() => window.location.href = `/dashboard/cover-letter?job_offer_id=${offer.id}`}
+                              variant="outline"
+                              size="sm"
+                              className="border-green-200 text-green-700 hover:bg-green-50"
+                            >
+                              <FileText className="mr-2 h-4 w-4" />
+                              Lettre
+                            </Button>
+                            <Button variant="outline" size="sm" asChild>
                               <a href={offer.url} target="_blank" rel="noopener noreferrer">
                                 <ExternalLink className="mr-2 h-4 w-4" />
                                 Voir l'offre
@@ -425,7 +520,18 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
                           {/* Header */}
                           <div className="flex items-start justify-between mb-2">
                             <div>
-                              <h3 className="font-semibold text-lg text-gray-900 mb-1">{offer.titre}</h3>
+                              <div className="flex items-center gap-2 mb-1">
+                                <h3 className="font-semibold text-lg text-gray-900">{offer.titre}</h3>
+                                <button
+                                  onClick={(e) => toggleFavorite(offer.id, e)}
+                                  className="transition-all hover:scale-110"
+                                  title={favorites.has(offer.id) ? "Retirer des favoris" : "Ajouter aux favoris"}
+                                >
+                                  <Heart 
+                                    className={`h-5 w-5 ${favorites.has(offer.id) ? 'fill-red-500 text-red-500' : 'text-gray-400 hover:text-red-400'}`}
+                                  />
+                                </button>
+                              </div>
                               <div className="flex flex-wrap gap-3 text-sm text-gray-600">
                                 <div className="flex items-center gap-1">
                                   <Building2 className="h-3 w-3" />
@@ -448,6 +554,12 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
                               <Badge variant="secondary" className="text-xs">
                                 {offer.probabilite}% acceptation
                               </Badge>
+                              {offer.favoris_count > 0 && (
+                                <Badge variant="outline" className="text-xs text-red-500 border-red-200 bg-red-50">
+                                  <Heart className="h-3 w-3 mr-1 fill-red-500" />
+                                  {offer.favoris_count}
+                                </Badge>
+                              )}
                             </div>
                           </div>
 
@@ -468,19 +580,29 @@ export default function JobSearchTabs({ onJobSelect, selectedCVId }: JobSearchTa
                               <span className="font-semibold text-gray-900">{offer.salaire}</span>
                               <span className="text-gray-500"> • {offer.type}</span>
                             </div>
-                            <div className="flex gap-2">
+                            <div className="flex gap-2 flex-wrap">
                               <Button 
                                 onClick={() => window.location.href = `/dashboard/interview-simulation?job_offer_id=${offer.id}`}
                                 className="bg-purple-600 hover:bg-purple-700"
+                                size="sm"
                               >
                                 <Target className="mr-2 h-4 w-4" />
                                 S'entraîner
                               </Button>
-                              <Button onClick={() => handleAnalyzeOffer(offer.id)} variant="outline">
+                              <Button onClick={() => handleAnalyzeOffer(offer.id)} variant="outline" size="sm">
                                 <TrendingUp className="mr-2 h-4 w-4" />
                                 Analyser
                               </Button>
-                              <Button variant="outline" asChild>
+                              <Button 
+                                onClick={() => window.location.href = `/dashboard/cover-letter?job_offer_id=${offer.id}`}
+                                variant="outline"
+                                size="sm"
+                                className="border-green-200 text-green-700 hover:bg-green-50"
+                              >
+                                <FileText className="mr-2 h-4 w-4" />
+                                Lettre
+                              </Button>
+                              <Button variant="outline" size="sm" asChild>
                                 <a href={offer.url} target="_blank" rel="noopener noreferrer">
                                   <ExternalLink className="mr-2 h-4 w-4" />
                                   Voir l'offre

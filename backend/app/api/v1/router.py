@@ -12,7 +12,9 @@ from app.api.v1.endpoints import (
     interview_simulation,
     matching,
     history,
+    favorites,
 )
+from app.api.v1.endpoints import cover_letter_new
 
 api_router = APIRouter()
 
@@ -28,5 +30,7 @@ api_router.include_router(interview_prep.router, prefix="/interview-prep", tags=
 api_router.include_router(interview_simulation.router, prefix="/interview-simulation", tags=["interview-simulation"])
 api_router.include_router(matching.router, prefix="/matching", tags=["matching"])
 api_router.include_router(history.router, prefix="/history", tags=["history"])
+api_router.include_router(favorites.router, prefix="/favorites", tags=["favorites"])
+api_router.include_router(cover_letter_new.router, prefix="/cover-letter", tags=["cover-letter"])
 
 

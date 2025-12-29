@@ -18,6 +18,7 @@ class OfferResponse(BaseModel):
     competences_requises: Optional[List[str]] = None
     competences_souhaitees: Optional[List[str]] = None
     est_active: bool
+    favoris_count: int = 0
     date_scraping: datetime
     created_at: datetime
     

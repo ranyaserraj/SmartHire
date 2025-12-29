@@ -20,6 +20,7 @@ class ScrapedOffer(Base):
     competences_requises = Column(JSONB, nullable=True)
     competences_souhaitees = Column(JSONB, nullable=True)
     est_active = Column(Boolean, default=True, index=True)
+    favoris_count = Column(Integer, default=0, nullable=False)
     date_scraping = Column(DateTime, server_default=func.now())
     created_at = Column(DateTime, server_default=func.now())
 

@@ -85,6 +85,21 @@ export const API_ENDPOINTS = {
     DELETE_MATCHING: (id: number) => `${API_URL}/history/matchings/${id}`,
     STATISTICS: `${API_URL}/history/statistics`,
   },
+  
+  // Favorites
+  FAVORITES: {
+    LIST: `${API_URL}/favorites`,
+    TOGGLE: (jobOfferId: number) => `${API_URL}/favorites/toggle/${jobOfferId}`,
+    CHECK: (jobOfferId: number) => `${API_URL}/favorites/check/${jobOfferId}`,
+    DELETE: (jobOfferId: number) => `${API_URL}/favorites/${jobOfferId}`,
+    COUNT: `${API_URL}/favorites/count`,
+  },
+  
+  // Cover Letter
+  COVER_LETTER: {
+    GENERATE: `${API_URL}/cover-letter/generate`,
+    HEALTH: `${API_URL}/cover-letter/health`,
+  },
 }
 
 // Configuration des uploads

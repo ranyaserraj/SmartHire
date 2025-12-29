@@ -17,7 +17,8 @@ import {
   User,
   Settings,
   LogOut,
-  ChevronDown
+  ChevronDown,
+  Heart
 } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -47,6 +48,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
       items: [
         { id: "dashboard", label: "Tableau de bord", icon: LayoutDashboard, path: "/dashboard" },
         { id: "cvs", label: "Mes CV", icon: FileText, path: "/dashboard/cvs" },
+        { id: "favorites", label: "Favoris", icon: Heart, path: "/dashboard/favorites" },
         { id: "history", label: "Historique", icon: Clock, path: "/dashboard/history" },
       ],
     },
